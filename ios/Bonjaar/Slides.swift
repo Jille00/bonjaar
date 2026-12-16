@@ -234,18 +234,29 @@ private struct PriceSlide: View {
     }
 
     var body: some View {
-        Sign(text: headline, size: 46, width: .condensed)
-        VStack(spacing: 12) {
-            if let up = prices.up { PriceTag(label: "Grootste stijger", change: up) }
-            if let down = prices.down { PriceTag(label: "Grootste daler", change: down) }
+        // The second one is for small iPhones.
+        ViewThatFits(in: .vertical) {
+            content(headlineSize: 46, spacing: 24)
+            content(headlineSize: 32, spacing: 12)
         }
-        Note("We vergeleken de eerste en laatste prijs van \(prices.products) producten die je vaker kocht. Bonuskorting telt niet mee.")
+    }
+
+    @ViewBuilder private func content(headlineSize: CGFloat, spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            Sign(text: headline, size: headlineSize, width: .condensed)
+            VStack(spacing: spacing / 2) {
+                if let up = prices.up { PriceTag(label: "Grootste stijger", change: up, padding: spacing * 0.7) }
+                if let down = prices.down { PriceTag(label: "Grootste daler", change: down, padding: spacing * 0.7) }
+            }
+            Note("We vergeleken de eerste en laatste prijs van \(prices.products) producten die je vaker kocht. Bonuskorting telt niet mee.")
+        }
     }
 }
 
 private struct PriceTag: View {
     let label: String
     let change: WrappedStats.PriceChange
+    let padding: CGFloat
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -256,7 +267,7 @@ private struct PriceTag: View {
                 Text(Format.euro(change.to)).font(.system(size: 34, weight: .black))
             }
         }
-        .padding(16)
+        .padding(padding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Color.aubergine)
         .background(Color.vla)

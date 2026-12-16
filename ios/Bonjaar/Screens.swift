@@ -18,13 +18,23 @@ struct StartView: View {
                 .font(.headline)
                 .underline()
                 .frame(maxWidth: .infinity, minHeight: 44)
-            Text("Bonjaar is niet verbonden aan Albert Heijn.")
-                .font(.footnote)
-                .frame(maxWidth: .infinity)
+            HStack(spacing: 4) {
+                Text("Niet verbonden aan Albert Heijn.")
+                PrivacyLink().underline()
+            }
+            .font(.footnote)
+            .frame(maxWidth: .infinity)
         }
         .padding(24)
         .foregroundStyle(Color.aubergine)
         .background(Color.vla)
+    }
+}
+
+/// The page also says how to reach us, for example about a name on the leaderboard.
+struct PrivacyLink: View {
+    var body: some View {
+        Link("Privacy en contact", destination: URL(string: "https://bonjaar.vercel.app/privacy")!)
     }
 }
 
@@ -60,6 +70,7 @@ struct YearsView: View {
                     Spacer()
                     Menu {
                         Button("Bekijk het voorbeeld") { model.openExample() }
+                        PrivacyLink()
                         Button("Wis alle bonnen", role: .destructive) { isClearing = true }
                     } label: {
                         Image(systemName: "ellipsis.circle").font(.title2).frame(width: 44, height: 44)

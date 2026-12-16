@@ -224,6 +224,7 @@ struct LeaderboardView: View {
                 receipt
                 Text("De scores komen van de telefoons en browsers van de deelnemers. Wij kunnen ze niet controleren. Bedragen, winkels en producten staan er niet op.")
                     .font(.footnote)
+                PrivacyLink().font(.headline).underline().frame(minHeight: 44)
                 if client.id != nil {
                     Button("Haal mij van de ranglijst") { isLeaving = true }
                         .font(.headline)
