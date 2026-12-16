@@ -1,69 +1,94 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Grocery, type GroceryKind } from "@/components/groceries";
+import { EXTENSION_URL } from "@/lib/site";
+
+const ON_THE_BELT: GroceryKind[] = ["milk", "carrot", "bread", "can", "bottle", "cheese", "box", "jar", "divider"];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
+    <main>
+      <section className="flex min-h-dvh flex-col">
+        <p className="sign px-[6vw] pt-5 text-2xl">Bonjaar</p>
+        <div className="flex flex-1 flex-col justify-center gap-8 px-[6vw] py-10">
+          <h1 className="sign sign-narrow text-[clamp(3.4rem,min(14.5vw,20dvh),12rem)]">
+            Een jaar boodschappen op de band
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="max-w-xl text-[clamp(1.15rem,2.2vw,1.5rem)] leading-snug font-medium">
+            Zie wat je bij Albert Heijn het vaakst kocht, wanneer je ging en hoeveel korting je pakte.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-4 text-lg font-bold">
+            <Link href="/voorbeeld" className="rounded-full bg-aubergine px-7 py-4 text-melk">
+              Bekijk het voorbeeld
+            </Link>
+            <a href="#maken" className="underline underline-offset-4">
+              Maak die van jou
+            </a>
+          </div>
+        </div>
+        <div className="belt flex h-36 items-end justify-between gap-6 overflow-hidden px-[6vw] pb-3">
+          {ON_THE_BELT.map((kind) => (
+            <Grocery key={kind} kind={kind} className="h-24 shrink-0" />
+          ))}
+        </div>
+      </section>
+
+      <section id="maken" className="bg-melk px-[6vw] py-24">
+        <h2 className="sign text-[clamp(2.4rem,7vw,5.5rem)]">Maak die van jou</h2>
+        <ol className="mt-12 grid max-w-5xl gap-10 text-lg leading-snug md:grid-cols-3">
+          <li>
+            <h3 className="sign text-3xl">1. Installeer</h3>
+            <p className="mt-3">
+              {EXTENSION_URL ? (
+                <>
+                  Zet de{" "}
+                  <a href={EXTENSION_URL} className="font-bold underline underline-offset-4">
+                    Bonjaar-extensie
+                  </a>{" "}
+                  in Chrome op je computer.
+                </>
+              ) : (
+                "De Bonjaar-extensie voor Chrome staat binnenkort in de Chrome Web Store."
+              )}
+            </p>
+          </li>
+          <li>
+            <h3 className="sign text-3xl">2. Log in</h3>
+            <p className="mt-3">Log in op ah.nl, zoals je altijd doet. Wij zien je wachtwoord niet.</p>
+          </li>
+          <li>
+            <h3 className="sign text-3xl">3. Maak je jaar</h3>
+            <p className="mt-3">
+              Klik in de extensie op ‘Maak mijn jaar’. Met 200 bonnen duurt dat ongeveer een minuut.
+            </p>
+          </li>
+        </ol>
+      </section>
+
+      <section className="bg-spinazie px-[6vw] py-24 text-melk">
+        <h2 className="sign max-w-[16ch] text-[clamp(2.4rem,7vw,5.5rem)]">
+          Je bonnen blijven in je browser
+        </h2>
+        <div className="mt-8 max-w-2xl space-y-4 text-lg leading-relaxed">
+          <p>
+            De extensie haalt je bonnen op met je eigen ah.nl-login en geeft ze door aan deze site, in
+            je eigen browser. Daar rekenen we alles uit. We sturen je bonnen niet naar een server en
+            bewaren ze niet. Sluit je Chrome, dan zijn ze weg.
+          </p>
+          <p>
+            Alleen aankopen waarbij je je Bonuskaart scande tellen mee. Online bestellingen zitten er
+            nog niet in.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      </section>
+
+      <footer className="flex flex-wrap justify-between gap-x-10 gap-y-4 bg-aubergine px-[6vw] py-10 text-melk">
+        <p className="max-w-2xl">
+          Bonjaar is een onafhankelijk project en is niet verbonden aan Albert Heijn.
+        </p>
+        <Link href="/privacy" className="font-bold underline underline-offset-4">
+          Privacy
+        </Link>
+      </footer>
+    </main>
   );
 }

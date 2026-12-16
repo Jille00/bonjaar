@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Bonjaar</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <h1>Bonjaar</h1>
+    <section id="consent" hidden>
+      <p>
+        Om je jaaroverzicht te maken leest Bonjaar je kassabonnen op ah.nl, met je eigen login:
+        datums, bedragen, kortingen en producten.
+      </p>
+      <p>
+        Je bonnen blijven in deze browser. Ze gaan niet naar ons of naar anderen, en verdwijnen als
+        je Chrome afsluit.
+      </p>
+      <button id="agree" type="button">Ik ga akkoord</button>
+    </section>
+    <p id="status" role="status"></p>
+    <progress id="progress" max="1" aria-label="Voortgang" hidden></progress>
+    <label id="year-field">Jaar <select id="year"></select></label>
+    <button id="start" type="button">Maak mijn jaar</button>
+    <button id="open-shop" type="button" hidden>Open ah.nl</button>
+    <button id="clear" type="button" class="quiet" hidden>Wis mijn bonnen</button>
+    <a id="privacy" target="_blank" rel="noopener">Privacy</a>
+    <script src="popup.js"></script>
+  </body>
+</html>

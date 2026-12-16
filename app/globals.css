@@ -1,26 +1,92 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  /* Distance between two groceries on the belt. */
+  --spacing-belt: clamp(5rem, 14vw, 8rem);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-aubergine: #35103a;
+  --color-vla: #ffd23f;
+  --color-radijs: #d61f52;
+  --color-sla: #bfe05a;
+  --color-mandarijn: #ff8a1f;
+  --color-spinazie: #0f5b3e;
+  --color-bosbes: #3b3fd8;
+  --color-kauwgom: #ffb3cf;
+  --color-melk: #fdfdff;
+  --font-sans: var(--font-body);
+  --font-display: var(--font-anybody);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-vla);
+  color: var(--color-aubergine);
+  font-family: var(--font-sans), sans-serif;
+}
+
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+
+/* Headlines are set like a market price sign: heavy, tight, and as wide as the words allow. */
+.sign {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 850;
+  font-stretch: 100%;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+/* Long Dutch compounds only fit on a phone in a narrower cut. */
+.sign-narrow {
+  font-stretch: 70%;
+}
+
+.belt {
+  background-color: #201a22;
+  background-image: repeating-linear-gradient(90deg, transparent 0 22px, #ffffff0d 22px 24px);
+  border-top: 8px solid #8f8a93;
+}
+
+.belt-track {
+  transition: transform 600ms cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+
+/* New content arrives from the right, at the same pace as the belt. */
+.slide-in {
+  animation: slide-in 600ms cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+
+.slide-in-back {
+  animation: slide-in 600ms cubic-bezier(0.3, 0.9, 0.3, 1);
+  --from: -60px;
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(var(--from, 60px));
+    opacity: 0;
+  }
+}
+
+.receipt-paper {
+  --tooth: 12px;
+  padding-bottom: calc(var(--tooth) + 1.5rem);
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth) + 1px) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom /
+      calc(2 * var(--tooth)) var(--tooth) repeat-x;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .belt-track {
+    transition: none;
+  }
+  .slide-in,
+  .slide-in-back {
+    animation: none;
+  }
 }

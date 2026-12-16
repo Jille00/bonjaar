@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "check-types": "next typegen && tsc --noEmit",
+    "test": "node --test \"lib/**/*.test.ts\"",
+    "build:extension": "node scripts/build-extension.mjs"
   },
   "dependencies": {
     "next": "16.5.2",

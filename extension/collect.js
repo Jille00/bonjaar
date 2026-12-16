@@ -1,0 +1,172 @@
+// Runs in an ah.nl tab, on request. Reads receipts with the visitor's own session and only
+// ever sends read queries. The payload shape is described in lib/wrapped/types.ts.
+(() => {
+  // The popup can inject this file again while an earlier run is still going.
+  if (window.bonjaarRunning) return;
+  window.bonjaarRunning = true;
+
+  const PAGE_SIZE = 100;
+  const CONVERT_BATCH = 50;
+  const PRODUCT_BATCH = 20;
+  /** Looking up every product of a heavy shopper adds minutes and hardly changes the result. */
+  const MAX_PRODUCTS = 400;
+  const PAUSE_MS = 200;
+
+  class CollectError extends Error {
+    constructor(code) {
+      super(code);
+      this.code = code;
+    }
+  }
+
+  // Chrome slows timers down in background tabs, where waiting for each response is pause enough.
+  const pause = (ms) =>
+    document.hidden ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function query(text, variables = {}) {
+    const response = await fetch("/gql", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ query: text, variables }),
+    });
+    if (response.status === 401) throw new CollectError("login");
+    // Being told to stop means stop: no retries.
+    if (response.status === 403 || response.status === 429) throw new CollectError("blocked");
+    if (!response.ok) throw new CollectError("unavailable");
+    const { data } = await response.json();
+    return data ?? {};
+  }
+
+  const aliases = (ids, field) => `query Products { ${ids.map((id, i) => `a${i}: ${field(id)}`).join(" ")} }`;
+
+  const chunks = (list, size) =>
+    Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+  async function listReceipts() {
+    const all = [];
+    for (;;) {
+      const data = await query(
+        `query FetchPosReceipts($offset: Int!, $limit: Int!) {
+          posReceiptsPage(pagination: { offset: $offset, limit: $limit }) {
+            posReceipts { id dateTime totalAmount { amount } }
+          }
+        }`,
+        { offset: all.length, limit: PAGE_SIZE },
+      );
+      // Without a login the page is null instead of empty.
+      if (!data.posReceiptsPage) throw new CollectError("login");
+      const page = data.posReceiptsPage.posReceipts ?? [];
+      all.push(...page);
+      if (page.length < PAGE_SIZE) return all;
+      await pause(PAUSE_MS);
+    }
+  }
+
+  async function readReceipt({ id, dateTime, totalAmount }) {
+    const { posReceiptDetails: details } = await query(
+      `query FetchReceipt($id: String!) {
+        posReceiptDetails(id: $id) {
+          discountTotal { amount }
+          products { id quantity name amount { amount } }
+        }
+      }`,
+      { id },
+    );
+    if (!details) return null;
+    return {
+      date: dateTime,
+      total: totalAmount?.amount ?? 0,
+      discount: Math.abs(details.discountTotal?.amount ?? 0),
+      products: (details.products ?? []).map((product) => ({
+        id: Number(product.id) || 0,
+        name: product.name ?? "",
+        quantity: product.quantity ?? 1,
+        amount: product.amount?.amount ?? 0,
+        category: null,
+      })),
+    };
+  }
+
+  /** Replaces till names like "AH BIO BROC" with the webshop name, and adds the category. */
+  async function nameProducts(receipts, onBatch) {
+    const counts = new Map();
+    for (const { id, quantity } of receipts.flatMap((r) => r.products)) {
+      if (id > 0) counts.set(id, (counts.get(id) ?? 0) + quantity);
+    }
+    const tillIds = [...counts].sort((a, b) => b[1] - a[1]).slice(0, MAX_PRODUCTS).map(([id]) => id);
+
+    const webshopIds = new Map();
+    for (const batch of chunks(tillIds, CONVERT_BATCH)) {
+      const data = await query(aliases(batch, (id) => `productConvertId(sourceId: ${id})`));
+      batch.forEach((id, i) => data[`a${i}`] > 0 && webshopIds.set(id, data[`a${i}`]));
+      await pause(PAUSE_MS);
+    }
+
+    const known = new Map();
+    const batches = chunks([...webshopIds], PRODUCT_BATCH);
+    for (const [done, batch] of batches.entries()) {
+      const data = await query(aliases(batch, ([, id]) => `product(id: ${id}) { title category }`));
+      batch.forEach(([tillId], i) => data[`a${i}`] && known.set(tillId, data[`a${i}`]));
+      onBatch((done + 1) / batches.length);
+      await pause(PAUSE_MS);
+    }
+
+    for (const product of receipts.flatMap((r) => r.products)) {
+      const match = known.get(product.id);
+      if (!match) continue;
+      product.name = match.title || product.name;
+      product.category = match.category || null;
+    }
+  }
+
+  const yearOf = (iso) =>
+    Number(new Intl.DateTimeFormat("en", { timeZone: "Europe/Amsterdam", year: "numeric" }).format(new Date(iso)));
+
+  async function collect(year, onProgress) {
+    const list = await listReceipts();
+    const wanted = list.filter((r) => yearOf(r.dateTime) === year);
+    const receipts = [];
+    let missing = 0;
+
+    for (const [i, item] of wanted.entries()) {
+      const receipt = await readReceipt(item).catch((error) => {
+        if (error.code === "blocked" || error.code === "login") throw error;
+        return null;
+      });
+      if (receipt) receipts.push(receipt);
+      else missing += 1;
+      // A few gaps are fine and shown to the visitor. Many mean that something broke.
+      if (missing > 5 && missing > wanted.length * 0.1) throw new CollectError("unavailable");
+      onProgress(((i + 1) / wanted.length) * 0.9);
+      await pause(PAUSE_MS);
+    }
+
+    // Nicer names are a bonus, so the story goes on without them.
+    await nameProducts(receipts, (part) => onProgress(0.9 + part * 0.1)).catch((error) => {
+      console.warn("Bonjaar: productnamen ophalen mislukt", error);
+    });
+
+    return {
+      version: 1,
+      year,
+      missing,
+      historyStart: list.reduce((oldest, r) => (!oldest || r.dateTime < oldest ? r.dateTime : oldest), null),
+      previous: list
+        .filter((r) => yearOf(r.dateTime) === year - 1)
+        .map((r) => ({ date: r.dateTime, total: r.totalAmount?.amount ?? 0 })),
+      receipts,
+    };
+  }
+
+  const send = (message) => chrome.runtime.sendMessage(message);
+
+  chrome.storage.local
+    .get("year")
+    .then(({ year }) => collect(year, (progress) => send({ type: "progress", progress })))
+    .then((payload) => send({ type: "done", payload }))
+    .catch((error) => send({ type: "failed", code: error.code ?? "unavailable" }))
+    .finally(() => {
+      window.bonjaarRunning = false;
+    });
+})();
