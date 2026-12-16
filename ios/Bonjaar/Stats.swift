@@ -24,6 +24,18 @@ struct WrappedStats: Decodable {
         let down: PriceChange?
     }
 
+    /// Pairs hold last year's number first and this year's second.
+    struct Comparison: Decodable {
+        let until: String
+        let visits: [Double]
+        let spent: [Double]
+        let averageReceipt: [Double]
+        let savedShare: [Double]?
+        let uniqueProducts: [Double]?
+        let started: [String]?
+        let stopped: [String]?
+    }
+
     let year: Int
     let missing: Int
     let visits: Int
@@ -43,19 +55,35 @@ struct WrappedStats: Decodable {
     let savedShare: Double
     let stores: Stores?
     let prices: Prices?
+    let comparison: Comparison?
     let persona: Persona
 }
 
 /// See PriceReport in lib/wrapped/types.ts. Months look like "2026-03".
 struct PriceReport: Decodable {
-    struct Month: Decodable { let month: String; let index: Double }
+    struct Month: Codable { let month: String; let index: Double }
     struct Category: Decodable { let name: String; let change: Double; let products: Int }
-    struct Item: Decodable { let name: String; let from: Double; let to: Double; let since: String; let until: String }
+    struct Item: Decodable { let name: String; let from: Double; let to: Double; let since: String; let until: String; let points: [ProductHistory.Point] }
     let change: Double
     let extra: Double?
     let months: [Month]
     let categories: [Category]
     let items: [Item]
+}
+
+/// The last known price of every month in which a product was seen, oldest first.
+struct ProductHistory: Decodable {
+    struct Point: Decodable { let month: String; let cents: Int }
+    let name: String
+    let points: [Point]
+}
+
+/// Food prices according to Statistics Netherlands. See OfficialPrices in lib/wrapped/types.ts.
+struct OfficialPrices: Decodable {
+    let months: [PriceReport.Month]
+    let until: String
+    let change: Double
+    let ownChange: Double
 }
 
 /// One price that someone shares. See pricesToShare in lib/wrapped/prices.ts.
@@ -113,15 +141,29 @@ final class StatsEngine {
 
     /// Of one year, or of all years together. Returns nil with too little to compare.
     func prices(for year: Int?, in receipts: [SavedReceipt]) throws -> PriceReport? {
-        try run(
-            """
-            (json, year) => {
-              const receipts = JSON.parse(json);
-              return JSON.stringify(comparePrices(year ? payloadForYear(receipts, year).receipts : receipts));
-            }
-            """,
-            with: [json(receipts), year ?? 0]
-        )
+        try run(inPeriod("comparePrices"), with: [json(receipts), year ?? 0])
+    }
+
+    func productHistories(for year: Int?, in receipts: [SavedReceipt]) throws -> [ProductHistory] {
+        try run(inPeriod("productHistories"), with: [json(receipts), year ?? 0])
+    }
+
+    private func inPeriod(_ function: String) -> String {
+        """
+        (json, year) => {
+          const receipts = JSON.parse(json);
+          return JSON.stringify(\(function)(year ? payloadForYear(receipts, year).receipts : receipts));
+        }
+        """
+    }
+
+    /// Returns nil when the official figures don't cover the same months.
+    func align(_ months: [PriceReport.Month], with official: [PriceReport.Month]) -> OfficialPrices? {
+        let json = { String(decoding: (try? JSONEncoder().encode($0 as [PriceReport.Month])) ?? Data(), as: UTF8.self) }
+        return try? run(
+            "(months, official) => JSON.stringify(alignOfficial(JSON.parse(months), JSON.parse(official)))",
+            with: [json(months), json(official)]
+        ) as OfficialPrices?
     }
 
     func pricesToShare(from receipts: [SavedReceipt]) throws -> [PricePoint] {
@@ -131,6 +173,10 @@ final class StatsEngine {
 
     func examplePrices() -> PriceReport? {
         try? run("() => JSON.stringify(comparePrices(samplePayload().receipts))", with: []) as PriceReport?
+    }
+
+    func exampleProducts() -> [ProductHistory] {
+        (try? run("() => JSON.stringify(productHistories(samplePayload().receipts))", with: [])) ?? []
     }
 
     private func json(_ receipts: [SavedReceipt]) throws -> String {
@@ -167,6 +213,12 @@ enum Format {
     static func priceHeadline(_ subject: String, _ change: Double) -> String {
         let size = decimal(abs(change * 100))
         return size == "0" ? "\(subject) bleven even duur" : "\(subject) werden \(size)% \(change > 0 ? "duurder" : "goedkoper")"
+    }
+
+    /// Such as "3,1% duurder".
+    static func movement(_ change: Double) -> String {
+        let size = decimal(abs(change * 100))
+        return size == "0" ? "even duur" : "\(size)% \(change > 0 ? "duurder" : "goedkoper")"
     }
 
     static func products(_ count: Int) -> String { count == 1 ? "1 product" : "\(number(count)) producten" }

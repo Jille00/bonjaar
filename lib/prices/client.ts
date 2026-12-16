@@ -1,5 +1,5 @@
 import type { Problem } from "../respond.ts";
-import type { PricePoint } from "../wrapped/types.ts";
+import type { PricePoint, PriceReport } from "../wrapped/types.ts";
 import type { SharedPrices } from "./rules.ts";
 
 const PROBLEMS: Partial<Record<Problem, string>> = {
@@ -40,10 +40,24 @@ export function notYetShared(points: PricePoint[]) {
   return points.filter(({ month }) => !months.includes(month));
 }
 
-export async function sharePrices(year: number, points: PricePoint[]) {
+export async function sharePrices(points: PricePoint[]) {
   const key = sharing()?.key ?? crypto.randomUUID();
+  const save = (months: string[]) => localStorage.setItem(SHARING, JSON.stringify({ key, months } satisfies Sharing));
   // Saved first, so that a lost answer doesn't make someone count twice.
-  localStorage.setItem(SHARING, JSON.stringify({ key, months: sharing()?.months ?? [] } satisfies Sharing));
-  const { months } = await call<{ months: string[] }>("", { key, year, points });
-  localStorage.setItem(SHARING, JSON.stringify({ key, months } satisfies Sharing));
+  save(sharing()?.months ?? []);
+  const years = new Set(points.map(({ month }) => Number(month.slice(0, 4))));
+  for (const year of years) {
+    const inYear = points.filter(({ month }) => Number(month.slice(0, 4)) === year);
+    save((await call<{ months: string[] }>("", { key, year, points: inYear })).months);
+  }
+}
+
+let official: Promise<PriceReport["months"]> | undefined;
+
+/** The food prices of Statistics Netherlands. Empty when they can't be reached, because they are an extra. */
+export function loadOfficial() {
+  official ??= fetch("/api/cbs")
+    .then(async (response) => (response.ok ? (await response.json()).months : []))
+    .catch(() => []);
+  return official;
 }

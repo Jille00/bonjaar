@@ -1,4 +1,4 @@
-export type Problem = "invalid" | "name" | "taken" | "busy" | "crowd" | "unavailable";
+export type Problem = "invalid" | "name" | "taken" | "busy" | "crowd" | "group" | "groupName" | "full" | "unavailable";
 
 export const fail = (problem: Problem, status: number) => Response.json({ problem }, { status });
 

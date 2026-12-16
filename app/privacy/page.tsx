@@ -28,13 +28,13 @@ export default function PrivacyPage() {
         <p className="mt-8">
           Bonjaar maakt een jaaroverzicht van je kassabonnen. Dat gebeurt in je eigen browser of op je
           eigen telefoon. Wij krijgen je bonnen niet te zien. Alleen als je daar zelf voor kiest, krijgen
-          we iets: je gekozen naam en vier scores voor de ranglijst, of de prijzen van je producten.
+          we iets: je gekozen naam en vier scores voor de ranglijst of een groep vrienden, of de prijzen van je producten.
         </p>
 
         <Part title="Wat de extensie leest">
           <p>
             Pas als je akkoord gaat en op ‘Maak mijn jaar’ klikt, leest de extensie je kassabonnen op
-            ah.nl: de datum en tijd, het adres van de winkel, het totaalbedrag, de korting en de producten met aantal en
+            ah.nl, van het gekozen jaar en als je wilt ook van het jaar ervoor: de datum en tijd, het adres van de winkel, het totaalbedrag, de korting en de producten met aantal en
             bedrag. Daarna zoekt ze bij ah.nl de naam en categorie van die producten op.
           </p>
           <p>
@@ -50,7 +50,7 @@ export default function PrivacyPage() {
             anderen gestuurd. Ze verdwijnen als je Chrome afsluit of in de extensie op ‘Wis mijn bonnen’ klikt.
           </p>
           <p>
-            Alleen het gekozen jaar en je akkoord blijven in de extensie staan, tot je haar verwijdert.
+            Alleen je keuzes en je akkoord blijven in de extensie staan, tot je haar verwijdert.
             De deelafbeelding wordt op je eigen apparaat gemaakt. Jij bepaalt of je die deelt.
           </p>
         </Part>
@@ -81,6 +81,18 @@ export default function PrivacyPage() {
           </p>
         </Part>
 
+        <Part title="Groepen met vrienden">
+          <p>
+            Maak je een groep of doe je mee met een code, dan bewaren we de naam van de groep, jouw naam daarin en
+            per jaar dezelfde vier scores. Iedereen met de code kan die zien. Open je de groep later opnieuw, dan
+            werken we je scores bij.
+          </p>
+          <p>
+            Een groep staat los van de openbare ranglijst en van je andere groepen. Met ‘Verlaat de groep’ wissen we je
+            naam en scores. Een groep die 400 dagen niet is gebruikt, verdwijnt vanzelf.
+          </p>
+        </Part>
+
         <Part title="Prijzen delen">
           <p>
             Ook dit is een keuze. Klik je op ‘Deel prijzen’, dan sturen we per product en per maand de naam,
@@ -99,10 +111,10 @@ export default function PrivacyPage() {
 
         <Part title="Misbruik voorkomen">
           <p>
-            Voor de ranglijst en het delen van prijzen gebruiken we een onherkenbaar gemaakte versie van je
+            Voor de ranglijst, de groepen en het delen van prijzen gebruiken we een onherkenbaar gemaakte versie van je
             IP-adres om te tellen hoe vaak iemand iets stuurt. Die verdwijnt binnen een dag, behalve als je een
             naam meldt. Dan bewaren we hem bij die melding, zodat iedereen één keer telt. De gegevens van de
-            ranglijst en de gedeelde prijzen staan bij Upstash, onze databaseleverancier.
+            ranglijst, de groepen en de gedeelde prijzen staan bij Upstash, onze databaseleverancier.
           </p>
         </Part>
 
@@ -116,7 +128,7 @@ export default function PrivacyPage() {
 
         <Part title="Regels van de Chrome Web Store">
           <p>
-            Bonjaar gebruikt de gelezen gegevens alleen voor jouw jaaroverzicht, en voor de ranglijst en de
+            Bonjaar gebruikt de gelezen gegevens alleen voor jouw jaaroverzicht, en voor de ranglijst, groepen en
             gedeelde prijzen als je daaraan meedoet. We verkopen ze
             niet en gebruiken ze niet voor advertenties of kredietbeoordeling. Het gebruik van deze
             gegevens voldoet aan het gebruikersgegevensbeleid van de Chrome Web Store, inclusief de

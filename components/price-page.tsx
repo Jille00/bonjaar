@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { loadShared, notYetShared, sharePrices } from "@/lib/prices/client";
 import type { SharedPrices } from "@/lib/prices/rules";
-import { comparePrices, pricesToShare } from "@/lib/wrapped/prices";
-import type { WrappedPayload } from "@/lib/wrapped/types";
+import { comparePrices, pricesToShare, productHistories } from "@/lib/wrapped/prices";
+import type { Receipt, WrappedPayload } from "@/lib/wrapped/types";
 import { useOwnReceipts } from "./own-receipts";
 import { pill, PriceReportView } from "./price-report";
 
@@ -15,8 +15,8 @@ const Paragraph = ({ children }: { children: React.ReactNode }) => (
 );
 
 /** Nothing is sent before people press the button. */
-function ShareForm({ payload }: { payload: WrappedPayload }) {
-  const [points, setPoints] = useState(() => notYetShared(pricesToShare(payload.receipts, new Date().toISOString())));
+function ShareForm({ receipts }: { receipts: Receipt[] }) {
+  const [points, setPoints] = useState(() => notYetShared(pricesToShare(receipts, new Date().toISOString())));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const count = points.length === 1 ? "1 prijs" : `${points.length.toLocaleString("nl-NL")} prijzen`;
@@ -24,10 +24,9 @@ function ShareForm({ payload }: { payload: WrappedPayload }) {
   const share = async () => {
     setBusy(true);
     setProblem(undefined);
-    await sharePrices(payload.year, points).then(
-      () => setPoints([]),
-      (error) => setProblem(message(error)),
-    );
+    await sharePrices(points).catch((error) => setProblem(message(error)));
+    // Also after a problem, because the first year may have arrived.
+    setPoints(notYetShared(points));
     setBusy(false);
   };
 
@@ -57,7 +56,7 @@ function ShareForm({ payload }: { payload: WrappedPayload }) {
         </>
       ) : (
         <p className="mt-4 text-lg leading-snug font-medium">
-          Alles van {payload.year} tot en met vorige maand is gedeeld. Het kan een dag duren voor je het bij
+          Alles tot en met vorige maand is gedeeld. Het kan een dag duren voor je het bij
           Iedereen terugziet.
         </p>
       )}
@@ -67,19 +66,42 @@ function ShareForm({ payload }: { payload: WrappedPayload }) {
 }
 
 function OwnPrices({ payload }: { payload: WrappedPayload }) {
-  const report = useMemo(() => comparePrices(payload.receipts), [payload]);
+  const { year: latest, receipts: current, previousReceipts: previous = [] } = payload;
+  const [year, setYear] = useState<number | null>(latest);
+  const all = useMemo(() => [...previous, ...current], [previous, current]);
+  const receipts = year === null ? all : year === latest ? current : previous;
+  const report = useMemo(() => comparePrices(receipts), [receipts]);
+  const products = useMemo(() => productHistories(receipts), [receipts]);
   return (
     <>
+      {previous.length > 0 && <PeriodPicker label="Twee jaar" years={[latest, latest - 1]} year={year} onPick={setYear} />}
       {report ? (
-        <PriceReportView report={report} subject="Je vaste boodschappen" />
+        <PriceReportView key={year} report={report} subject="Je vaste boodschappen" label="Jouw mandje" products={products} isOwn />
       ) : (
         <Paragraph>
-          Je kocht in {payload.year} te weinig producten vaker om prijzen te vergelijken. We hebben er minstens vijf
+          Je kocht in deze periode te weinig producten vaker om prijzen te vergelijken. We hebben er minstens vijf
           nodig, met drie maanden ertussen.
         </Paragraph>
       )}
-      <ShareForm payload={payload} />
+      <ShareForm receipts={all} />
     </>
+  );
+}
+
+function PeriodPicker({ label, years, year, onPick }: {
+  label: string;
+  years: number[];
+  year: number | null;
+  onPick: (year: number | null) => void;
+}) {
+  return (
+    <div className="mb-12 flex flex-wrap gap-2" role="group" aria-label="Periode">
+      {[null, ...years].map((item) => (
+        <button key={item ?? "all"} type="button" aria-pressed={item === year} onClick={() => onPick(item)} className={pill(item === year)}>
+          {item ?? label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -111,16 +133,17 @@ function EveryonesPrices() {
   const people = data.people === 1 ? "1 iemand" : `${data.people.toLocaleString("nl-NL")} mensen`;
   return (
     <>
-      <div className="mb-12 flex flex-wrap gap-2" role="group" aria-label="Periode">
-        {[null, ...years].map((item) => (
-          <button key={item ?? "all"} type="button" aria-pressed={item === year} onClick={() => setYear(item)} className={pill(item === year)}>
-            {item ?? "Alle jaren"}
-          </button>
-        ))}
-      </div>
+      <PeriodPicker label="Alle jaren" years={years} year={year} onPick={setYear} />
       {data.report ? (
         <>
-          <PriceReportView key={year} report={data.report} subject="Boodschappen" />
+          <PriceReportView
+            key={year}
+            report={data.report}
+            subject="Boodschappen"
+            label="Ons mandje"
+            products={data.report.items}
+            isOwn={false}
+          />
           <p className="mt-12 max-w-2xl">
             Gemeten door {people} die hun prijzen deelden. Een prijs telt mee als minstens drie mensen hem zagen.
             Wij kunnen de prijzen niet controleren, en dit is niet de officiële inflatie.

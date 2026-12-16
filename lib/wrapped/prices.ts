@@ -1,5 +1,7 @@
 import { DAY_MS, dutchMonth } from "./time.ts";
-import type { PriceItem, PricePoint, PriceReport, Receipt, ReceiptProduct } from "./types.ts";
+import type {
+  OfficialPrices, PriceItem, PricePoint, PriceReport, ProductHistory, Receipt, ReceiptProduct,
+} from "./types.ts";
 
 /** Lines on a receipt that are not groceries. */
 export const NOT_GROCERIES = /statiegeld|zegels?\b|\btas(je)?\b|draagtas|big shopper/i;
@@ -77,7 +79,7 @@ export function reportPrices(series: PriceSeries[], extra: number | null = null)
       .map(({ name, points }): PriceItem => {
         const from = points[0];
         const to = points[points.length - 1];
-        return { name, from: from.cents / 100, to: to.cents / 100, since: from.month, until: to.month };
+        return { name, from: from.cents / 100, to: to.cents / 100, since: from.month, until: to.month, points };
       })
       .sort((a, b) => b.to / b.from - a.to / a.from || a.name.localeCompare(b.name, "nl")),
   };
@@ -118,6 +120,46 @@ export function comparePrices(receipts: Receipt[]): PriceReport | null {
       new Set(prices).size <= prices.length / 2,
   );
   return reportPrices(compared, compared.reduce((total, { extra }) => total + extra, 0) / 100);
+}
+
+/** Every product with a price per piece, most often bought first. */
+export function productHistories(receipts: Receipt[]): ProductHistory[] {
+  const products = new Map<number, ProductHistory & { times: number }>();
+  for (const receipt of [...receipts].sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
+    const month = dutchMonth(receipt.date);
+    for (const p of receipt.products) {
+      if (!isPriced(p) || !Number.isInteger(p.quantity)) continue;
+      const entry = products.get(p.id) ?? { name: p.name, points: [], times: 0 };
+      products.set(p.id, entry);
+      entry.name = p.name;
+      entry.times += 1;
+      const latest = entry.points[entry.points.length - 1];
+      if (latest?.month === month) latest.cents = centsOf(p);
+      else entry.points.push({ month, cents: centsOf(p) });
+    }
+  }
+  return [...products.values()].sort((a, b) => b.times - a.times).map(({ name, points }) => ({ name, points }));
+}
+
+/**
+ * Puts the official index next to someone's own line. Null when it doesn't cover the first month,
+ * or when there is no later month to compare.
+ */
+export function alignOfficial(
+  months: PriceReport["months"],
+  official: PriceReport["months"],
+): OfficialPrices | null {
+  const known = new Map(official.map(({ month, index }) => [month, index]));
+  const base = known.get(months[0].month);
+  if (!base) return null;
+  const aligned = months.flatMap(({ month }) => {
+    const index = known.get(month);
+    return index ? [{ month, index: index / base }] : [];
+  });
+  if (aligned.length < 2) return null;
+  const last = aligned[aligned.length - 1];
+  const own = months.find(({ month }) => month === last.month);
+  return { months: aligned, until: last.month, change: last.index - 1, ownChange: (own?.index ?? 1) - 1 };
 }
 
 /**

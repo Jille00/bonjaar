@@ -42,5 +42,7 @@ test("a made-up price or name loses from what most people saw", () => {
     ...steady, [5, "2026-01", 100, 4], [5, "2026-06", 110, 4],
     [5, "2026-06", 1, 2], ...["02", "03", "04", "05"].map((m): [number, string, number, number, string] => [5, `2026-${m}`, 1, 2, "Nep"]),
   ));
-  assert.deepEqual(report?.items[0], { name: "Product 5", from: 1, to: 1.1, since: "2026-01", until: "2026-06" });
+  const { points, ...item } = report!.items[0];
+  assert.deepEqual(item, { name: "Product 5", from: 1, to: 1.1, since: "2026-01", until: "2026-06" });
+  assert.deepEqual(points, [{ month: "2026-01", cents: 100 }, { month: "2026-06", cents: 110 }]);
 });

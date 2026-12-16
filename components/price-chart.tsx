@@ -2,7 +2,7 @@
 
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { euro, monthName } from "@/lib/wrapped/format";
-import type { PriceReport } from "@/lib/wrapped/types";
+import type { OfficialPrices, PriceReport } from "@/lib/wrapped/types";
 
 const WIDTH = 1000;
 const HEIGHT = 300;
@@ -17,17 +17,34 @@ function gridLines(values: number[]) {
   return Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
 }
 
-/** What a basket of 100 euros cost over time. Only drawn when there are at least two months. */
-export function PriceChart({ months }: { months: PriceReport["months"] }) {
+const basketPrice = ({ index }: { index: number }) => index * 100;
+
+/**
+ * What a basket of 100 euros cost over time, next to the official food prices when those are known.
+ * Only drawn when there are at least two months.
+ */
+export function PriceChart({ months, official, label }: {
+  months: PriceReport["months"];
+  official: OfficialPrices | null;
+  label: string;
+}) {
   const [active, setActive] = useState<number>();
-  const values = months.map(({ index }) => index * 100);
-  const lines = gridLines(values);
+  const values = months.map(basketPrice);
+  const officialPrice = new Map(official?.months.map((item) => [item.month, basketPrice(item)]));
+  const lines = gridLines([...values, ...officialPrice.values()]);
   const bottom = lines[0];
   const top = lines[lines.length - 1];
   const last = months.length - 1;
   const x = (i: number) => (i / last) * 100;
   const y = (value: number) => ((top - value) / (top - bottom)) * 100;
   const shown = active ?? last;
+  const shownOfficial = officialPrice.get(months[shown].month);
+  const pointsOf = (prices: (number | undefined)[]) =>
+    prices
+      .flatMap((price, i) => (price === undefined ? [] : [`${(x(i) / 100) * WIDTH},${(y(price) / 100) * HEIGHT}`]))
+      .join(" ");
+  const spoken = `${monthName(months[shown].month)}: ${label} ${euro(values[shown])}${
+    shownOfficial ? `, CBS ${euro(shownOfficial)}` : ""}`;
   const labelEvery = Math.ceil(months.length / 6);
 
   const onPointer = (event: PointerEvent<HTMLDivElement>) => {
@@ -44,11 +61,23 @@ export function PriceChart({ months }: { months: PriceReport["months"] }) {
 
   return (
     <figure className="max-w-4xl">
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-x-6 text-lg font-bold">
-        <span>Wat een mandje van {euro(100).replace(",00", "")} kost</span>
-        <span aria-live="polite" className="font-medium tabular-nums">
-          {monthName(months[shown].month)}: <strong>{euro(values[shown])}</strong>
-        </span>
+      <figcaption>
+        <p className="flex flex-wrap items-baseline justify-between gap-x-6 text-lg font-bold">
+          <span>Wat een mandje van € 100 kost</span>
+          <span className="font-medium">{monthName(months[shown].month)}</span>
+        </p>
+        <ul className="mt-2 flex flex-wrap gap-x-8 gap-y-1 text-lg tabular-nums">
+          <li className="flex items-center gap-2">
+            <span className="h-1 w-6 rounded-full bg-vla" aria-hidden="true" />
+            {label} <strong>{euro(values[shown])}</strong>
+          </li>
+          {official && (
+            <li className="flex items-center gap-2">
+              <span className="w-6 border-t-3 border-dotted border-melk" aria-hidden="true" />
+              CBS <strong>{shownOfficial ? euro(shownOfficial) : "nog niet bekend"}</strong>
+            </li>
+          )}
+        </ul>
       </figcaption>
       <div className="mt-6 flex gap-3">
         <div className="relative h-[min(38dvh,17rem)] w-12 shrink-0 text-sm tabular-nums" aria-hidden="true">
@@ -65,7 +94,7 @@ export function PriceChart({ months }: { months: PriceReport["months"] }) {
           aria-valuemin={0}
           aria-valuemax={last}
           aria-valuenow={shown}
-          aria-valuetext={`${monthName(months[shown].month)}: ${euro(values[shown])}`}
+          aria-valuetext={spoken}
           onPointerMove={onPointer}
           onPointerDown={onPointer}
           onPointerLeave={() => setActive(undefined)}
@@ -77,8 +106,18 @@ export function PriceChart({ months }: { months: PriceReport["months"] }) {
             {lines.map((line) => (
               <line key={line} x1={0} x2={WIDTH} y1={(y(line) / 100) * HEIGHT} y2={(y(line) / 100) * HEIGHT} className="stroke-melk/30" vectorEffect="non-scaling-stroke" />
             ))}
+            {official && (
+              <polyline
+                points={pointsOf(months.map(({ month }) => officialPrice.get(month)))}
+                className="fill-none stroke-melk"
+                strokeWidth={3}
+                strokeDasharray="0.1 7"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
             <polyline
-              points={values.map((value, i) => `${(x(i) / 100) * WIDTH},${(y(value) / 100) * HEIGHT}`).join(" ")}
+              points={pointsOf(values)}
               className="fill-none stroke-vla"
               strokeWidth={3}
               strokeLinejoin="round"

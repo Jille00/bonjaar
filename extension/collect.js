@@ -143,16 +143,22 @@
   const yearOf = (iso) =>
     Number(new Intl.DateTimeFormat("en", { timeZone: "Europe/Amsterdam", year: "numeric" }).format(new Date(iso)));
 
-  async function collect(year, onProgress) {
+  async function collect(year, withPrevious, onProgress) {
     const list = await listReceipts();
-    const wanted = list.filter((r) => yearOf(r.dateTime) === year);
+    const years = withPrevious ? [year, year - 1] : [year];
+    // The chosen year goes first, because that's the one people came for.
+    const wanted = years.flatMap((wantedYear) => list.filter((r) => yearOf(r.dateTime) === wantedYear));
     const receipts = [];
     let missing = 0;
+    let missingThisYear = 0;
 
     for (const [i, item] of wanted.entries()) {
       const receipt = await readOrSkip(item);
       if (receipt) receipts.push(receipt);
-      else missing += 1;
+      else {
+        missing += 1;
+        if (yearOf(item.dateTime) === year) missingThisYear += 1;
+      }
       if (tooManyMissing(missing, wanted.length)) throw new CollectError("unavailable");
       onProgress(((i + 1) / wanted.length) * 0.9);
       await pause(PAUSE_MS);
@@ -163,15 +169,17 @@
       console.warn("Bonjaar: productnamen ophalen mislukt", error);
     });
 
+    const inYear = (wantedYear) => receipts.filter((r) => yearOf(r.date) === wantedYear);
     return {
       version: 1,
       year,
-      missing,
+      missing: missingThisYear,
       historyStart: list.reduce((oldest, r) => (!oldest || r.dateTime < oldest ? r.dateTime : oldest), null),
       previous: list
         .filter((r) => yearOf(r.dateTime) === year - 1)
         .map((r) => ({ date: r.dateTime, total: r.totalAmount?.amount ?? 0 })),
-      receipts,
+      receipts: inYear(year),
+      ...(withPrevious && { previousReceipts: inYear(year - 1) }),
     };
   }
 
@@ -211,8 +219,8 @@
   const onProgress = (progress) => send({ type: "progress", progress });
 
   chrome.storage.local
-    .get(["year", "savedIds"])
-    .then(({ year, savedIds }) =>
+    .get(["year", "withPrevious", "savedIds"])
+    .then(({ year, withPrevious, savedIds }) =>
       savedIds
         ? collectNew(
             savedIds,
@@ -220,7 +228,7 @@
             (receipts) => send({ type: "batch", receipts }),
             (stores) => send({ type: "stores", stores }),
           )
-        : collect(year, onProgress),
+        : collect(year, withPrevious, onProgress),
     )
     .then((payload) => send({ type: "done", payload }))
     .catch((error) => send({ type: "failed", code: error.code ?? "unavailable" }))

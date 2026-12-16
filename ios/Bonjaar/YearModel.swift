@@ -74,7 +74,27 @@ final class YearModel {
 
     func prices(for year: Int?) -> PriceReport? { (try? engine.prices(for: year, in: archive.receipts)) ?? nil }
 
+    func products(for year: Int?) -> [ProductHistory] {
+        (try? engine.productHistories(for: year, in: archive.receipts)) ?? []
+    }
+
     func examplePrices() -> PriceReport? { engine.examplePrices() }
+
+    func exampleProducts() -> [ProductHistory] { engine.exampleProducts() }
+
+    func align(_ months: [PriceReport.Month], with official: [PriceReport.Month]) -> OfficialPrices? {
+        engine.align(months, with: official)
+    }
+
+    /// The four leaderboard scores of every saved year, for groups of friends.
+    func scoresByYear() -> [String: [String: Double]] {
+        var scores: [String: [String: Double]] = [:]
+        for year in years {
+            guard let stats = try? engine.stats(for: year.year, in: archive.receipts) else { continue }
+            scores[String(year.year)] = Board.scores(in: stats)
+        }
+        return scores
+    }
 
     /// Empty until everything is imported, because every month is shared once.
     func pricesToShare() -> [PricePoint] {

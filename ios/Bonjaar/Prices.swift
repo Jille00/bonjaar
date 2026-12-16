@@ -26,6 +26,7 @@ struct PricesProblem: LocalizedError {
 @Observable
 final class PricePool {
     private struct Reply: Decodable { let months: [String] }
+    private struct Official: Decodable { let months: [PriceReport.Month] }
     /// A random key makes sure that every month counts once. It differs from the one of the leaderboard.
     private struct Sharing: Codable { let key: String; var months: [String] }
 
@@ -34,6 +35,18 @@ final class PricePool {
     private let storage = UserDefaults.standard
     private var sharing: Sharing? {
         didSet { storage.set(sharing.flatMap { try? JSONEncoder().encode($0) }, forKey: "prijzen") }
+    }
+
+    private var official: [PriceReport.Month]?
+
+    /// The food prices of Statistics Netherlands. Empty when they can't be reached, because they are an extra.
+    func loadOfficial() async -> [PriceReport.Month] {
+        if let official { return official }
+        guard let data = try? await Site.call("GET", "cbs"),
+              let loaded = try? JSONDecoder().decode(Official.self, from: data).months
+        else { return [] }
+        official = loaded
+        return loaded
     }
 
     private init() {
@@ -80,6 +93,7 @@ struct PricesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var source = Source.mine
     @State private var mine: PriceReport?
+    @State private var products: [ProductHistory] = []
     @State private var shared: SharedPrices?
     @State private var problem: String?
 
@@ -109,6 +123,7 @@ struct PricesView: View {
             }
             .padding(24)
         }
+        .scrollDismissesKeyboard(.interactively)
         .foregroundStyle(Color.melk)
         .background(Color.radijs)
         .task(id: Request(source: source, year: year)) { await load() }
@@ -138,7 +153,10 @@ struct PricesView: View {
     @ViewBuilder private var ownPrices: some View {
         if isExample { Note("Dit is een voorbeeld met verzonnen boodschappen.") }
         if let mine {
-            PriceReportView(report: mine, subject: "Je vaste boodschappen")
+            PriceReportView(
+                report: mine, subject: "Je vaste boodschappen", label: "Jouw mandje", products: products, isOwn: true
+            )
+            .id(year)
         } else {
             Note("Je kocht in deze periode te weinig producten vaker om prijzen te vergelijken. We hebben er minstens vijf nodig, met drie maanden ertussen.")
         }
@@ -151,7 +169,11 @@ struct PricesView: View {
         } else if let shared {
             let people = shared.people == 1 ? "1 iemand" : "\(Format.number(shared.people)) mensen"
             if let report = shared.report {
-                PriceReportView(report: report, subject: "Boodschappen")
+                PriceReportView(
+                    report: report, subject: "Boodschappen", label: "Ons mandje",
+                    products: report.items.map { ProductHistory(name: $0.name, points: $0.points) }, isOwn: false
+                )
+                .id(year)
                 Text("Gemeten door \(people) die hun prijzen deelden. Een prijs telt mee als minstens drie mensen hem zagen. Wij kunnen de prijzen niet controleren, en dit is niet de officiële inflatie.")
                     .font(.footnote)
             } else {
@@ -173,6 +195,7 @@ struct PricesView: View {
     private func load() async {
         if source == .mine {
             mine = isExample ? model.examplePrices() : model.prices(for: year)
+            products = isExample ? model.exampleProducts() : model.products(for: year)
             return
         }
         problem = nil
@@ -236,7 +259,14 @@ private struct ShareBlock: View {
 
 private struct PriceReportView: View {
     let report: PriceReport
+    /// Starts the headline, such as "Je vaste boodschappen".
     let subject: String
+    /// Names the line in the chart, such as "Jouw mandje".
+    let label: String
+    let products: [ProductHistory]
+    let isOwn: Bool
+    @Environment(YearModel.self) private var model
+    @State private var official: OfficialPrices?
 
     private var explanation: String {
         let first = Format.month(report.months.first?.month ?? "")
@@ -254,15 +284,166 @@ private struct PriceReportView: View {
                 Sign(text: Format.priceHeadline(subject, report.change), size: 56, width: .condensed)
                 Note(explanation)
             }
-            if report.months.count > 1 { PriceChart(months: report.months) }
+            if report.months.count > 1 {
+                VStack(alignment: .leading, spacing: 14) {
+                    PriceChart(months: report.months, official: official?.months ?? [], label: label)
+                    if let official { officialNote(official) }
+                }
+            }
+            if isOwn { PriceShare(report: report, official: official) }
             if report.categories.count > 1 { CategoryBars(categories: report.categories) }
+            if !products.isEmpty { ProductSearch(products: products) }
             PriceItems(items: report.items)
         }
+        .task { official = model.align(report.months, with: await PricePool.shared.loadOfficial()) }
+    }
+
+    private func officialNote(_ official: OfficialPrices) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Tot en met \(Format.month(official.until)) werd \(label.lowercased()) \(Format.movement(official.ownChange)). Eten en drinken werd volgens het CBS \(Format.movement(official.change)).")
+                .font(.body.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+            Link("Bron: CBS, voeding en alcoholvrije dranken", destination: URL(string: "https://www.cbs.nl/nl-nl/cijfers/detail/86141NED")!)
+                .font(.footnote)
+                .underline()
+        }
+    }
+}
+
+/// The image to share, with a button. Drawn again when the official figures arrive.
+private struct PriceShare: View {
+    let report: PriceReport
+    let official: OfficialPrices?
+    @State private var image: UIImage?
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 18) {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 130)
+                    .clipShape(.rect(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.aubergine, lineWidth: 2))
+                    .accessibilityLabel("Deelbare afbeelding: mijn boodschappen werden \(Format.movement(report.change))")
+                VStack(alignment: .leading, spacing: 12) {
+                    Sign(text: "Laat je inflatie zien", size: 34, width: .condensed, available: UIScreen.main.bounds.width - 196)
+                    Text("Je bedragen en winkels staan er niet op. Je grootste stijger en daler wel.").font(.subheadline)
+                    ShareLink(
+                        item: Image(uiImage: image),
+                        preview: SharePreview("Mijn boodschappen werden \(Format.movement(report.change))", image: Image(uiImage: image))
+                    ) {
+                        Text("Deel afbeelding")
+                            .font(.headline)
+                            .padding(.horizontal, 18)
+                            .frame(minHeight: 44)
+                            .background(Color.aubergine, in: .capsule)
+                    }
+                }
+            }
+        }
+        .task(id: official?.until) { image = drawImage(PriceShareCard(report: report, official: official)) }
+    }
+}
+
+/// Finds one product and shows every price it had.
+private struct ProductSearch: View {
+    private static let limit = 8
+    let products: [ProductHistory]
+    @State private var query = ""
+    @State private var open: Int?
+
+    private var found: [(offset: Int, element: ProductHistory)] {
+        let words = query.split(separator: " ")
+        guard !words.isEmpty else { return [] }
+        return products.enumerated().filter { item in
+            words.allSatisfy { item.element.name.localizedStandardContains($0) }
+        }
+    }
+
+    var body: some View {
+        let found = found
+        VStack(alignment: .leading, spacing: 14) {
+            Sign(text: "Zoek een product", size: 40, width: .condensed, maxLines: 1)
+            Text("Bekijk elke prijs die een product had, zoals \(products[0].name).").font(.body.weight(.medium))
+            EntryField(prompt: "Naam van een product", text: $query)
+                .onChange(of: query) { open = nil }
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    if found.isEmpty { Text("Geen product gevonden met ‘\(query)’.") }
+                    ForEach(found.prefix(Self.limit), id: \.offset) { index, product in
+                        Button { open = open == index ? nil : index } label: {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(product.name).font(.headline).underline().multilineTextAlignment(.leading)
+                                Spacer(minLength: 12)
+                                Text(Format.euro(Double(product.points.last?.cents ?? 0) / 100)).font(.title3.weight(.black))
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        if open == index { HistoryView(points: product.points) }
+                    }
+                    if found.count > Self.limit {
+                        Text("En nog \(found.count - Self.limit). Typ meer om preciezer te zoeken.").font(.footnote)
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
+                .padding(.bottom, 32)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(Color.aubergine)
+                .background(Color.melk, in: TornPaper())
+            }
+        }
+    }
+}
+
+private struct HistoryView: View {
+    let points: [ProductHistory.Point]
+
+    var body: some View {
+        let changes = points.enumerated().filter { $0.offset == 0 || $0.element.cents != points[$0.offset - 1].cents }.map(\.element)
+        let last = Format.month(points.last?.month ?? "")
+        VStack(alignment: .leading, spacing: 8) {
+            if points.count == 1 {
+                Text("Eén maand gekocht, in \(last). Er is dus nog niets te vergelijken.")
+            } else {
+                if changes.count > 1 {
+                    Chart(points, id: \.month) { point in
+                        // A price stays the same until it changes.
+                        LineMark(x: .value("Maand", Format.date(ofMonth: point.month)), y: .value("Prijs", point.cents))
+                            .interpolationMethod(.stepEnd)
+                            .lineStyle(StrokeStyle(lineWidth: 3, lineJoin: .round))
+                            .foregroundStyle(Color.radijs)
+                    }
+                    .chartYScale(domain: .automatic(includesZero: false))
+                    .chartXAxis(.hidden)
+                    .chartYAxis(.hidden)
+                    .frame(height: 80)
+                    .accessibilityHidden(true)
+                }
+                ForEach(Array(changes.enumerated()), id: \.offset) { index, point in
+                    HStack {
+                        Text(Format.month(point.month, short: true))
+                        Spacer()
+                        if index > 0 { Text(Format.signedPercent(Double(point.cents) / Double(changes[index - 1].cents) - 1)) }
+                        Text(Format.euro(Double(point.cents) / 100)).bold().frame(minWidth: 64, alignment: .trailing)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Text("\(changes.count == 1 ? "De prijs veranderde niet. " : "")Laatst gezien in \(last).").font(.footnote)
+            }
+        }
+        .monospacedDigit()
+        .padding(.bottom, 12)
     }
 }
 
 private struct PriceChart: View {
     let months: [PriceReport.Month]
+    let official: [PriceReport.Month]
+    let label: String
     @State private var touched: Date?
 
     /// About four months. The last one is left out, because its label wouldn't fit.
@@ -279,13 +460,21 @@ private struct PriceChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Wat een mandje van € 100 kost").font(.headline)
-                Text("\(Format.month(shown.month)): \(Text(Format.euro(shown.index * 100)).bold())").monospacedDigit()
+                Text(Format.month(shown.month))
+                legend(label, shown.index, dash: [])
+                if !official.isEmpty { legend("CBS", official.first { $0.month == shown.month }?.index, dash: [0.1, 6]) }
             }
+            .monospacedDigit()
             Chart {
+                ForEach(official, id: \.month) { item in
+                    LineMark(x: .value("Maand", Format.date(ofMonth: item.month)), y: .value("Prijs", item.index * 100), series: .value("Lijn", "CBS"))
+                        .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.1, 6]))
+                        .foregroundStyle(Color.melk)
+                }
                 ForEach(months, id: \.month) { item in
-                    LineMark(x: .value("Maand", Format.date(ofMonth: item.month)), y: .value("Prijs", item.index * 100))
+                    LineMark(x: .value("Maand", Format.date(ofMonth: item.month)), y: .value("Prijs", item.index * 100), series: .value("Lijn", label))
                         .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                         .foregroundStyle(Color.vla)
                 }
@@ -316,6 +505,18 @@ private struct PriceChart: View {
                 }
             }
             .frame(height: 230)
+        }
+    }
+}
+
+private extension PriceChart {
+    func legend(_ name: String, _ index: Double?, dash: [CGFloat]) -> some View {
+        HStack(spacing: 8) {
+            Path { $0.move(to: CGPoint(x: 2, y: 2)); $0.addLine(to: CGPoint(x: 24, y: 2)) }
+                .stroke(dash.isEmpty ? Color.vla : Color.melk, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: dash))
+                .frame(width: 26, height: 4)
+                .accessibilityHidden(true)
+            Text("\(name) \(Text(index.map { Format.euro($0 * 100) } ?? "nog niet bekend").bold())")
         }
     }
 }

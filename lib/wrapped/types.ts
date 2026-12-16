@@ -9,6 +9,8 @@ export type WrappedPayload = {
   /** Last year's receipts, totals only. */
   previous: { date: string; total: number }[];
   receipts: Receipt[];
+  /** Last year's full receipts. Missing from older versions of the extension. */
+  previousReceipts?: Receipt[];
 };
 
 export type Receipt = {
@@ -33,8 +35,19 @@ export type ReceiptProduct = {
 
 export type PriceChange = { name: string; from: number; to: number };
 
-/** Months look like "2026-03". */
-export type PriceItem = PriceChange & { since: string; until: string };
+/** The last known price of every month in which a product was seen, oldest first. Months look like "2026-03". */
+export type ProductHistory = { name: string; points: { month: string; cents: number }[] };
+
+export type PriceItem = PriceChange & ProductHistory & { since: string; until: string };
+
+/** Food prices according to Statistics Netherlands, from the same start as someone's own line. */
+export type OfficialPrices = {
+  months: PriceReport["months"];
+  /** The last month that both lines have, and the change of each until then. */
+  until: string;
+  change: number;
+  ownChange: number;
+};
 
 export type PriceReport = {
   /** For the same basket, so products bought more often weigh more. */
@@ -50,6 +63,23 @@ export type PriceReport = {
 
 /** One price that someone shares. */
 export type PricePoint = { id: number; name: string; category: string | null; month: string; cents: number };
+
+/** Two numbers: last year's and this year's, over the same part of the year. */
+export type Pair = [before: number, after: number];
+
+export type YearComparison = {
+  /** Date of the last receipt that counts. */
+  until: string;
+  visits: Pair;
+  spent: Pair;
+  averageReceipt: Pair;
+  /** The rest is null when only the totals of last year are known. */
+  savedShare: Pair | null;
+  uniqueProducts: Pair | null;
+  /** Bought often in one of the years and never in the other. */
+  started: string[] | null;
+  stopped: string[] | null;
+};
 
 export type Persona = { name: string; reason: string };
 
@@ -91,5 +121,7 @@ export type WrappedStats = {
     up: PriceChange | null;
     down: PriceChange | null;
   } | null;
+  /** Null when last year is missing or incomplete. */
+  comparison: YearComparison | null;
   persona: Persona;
 };

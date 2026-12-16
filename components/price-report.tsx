@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { loadOfficial } from "@/lib/prices/client";
 import { euro, monthName, priceHeadline, signedPercent } from "@/lib/wrapped/format";
-import type { PriceItem, PriceReport } from "@/lib/wrapped/types";
+import { alignOfficial } from "@/lib/wrapped/prices";
+import type { OfficialPrices, PriceItem, PriceReport, ProductHistory } from "@/lib/wrapped/types";
 import { PriceChart } from "./price-chart";
+import { ProductSearch } from "./product-search";
+import { ShareImage, type Write } from "./share-image";
 
 const SHOWN = 12;
 const shortMonth = (month: string) => `${monthName(month, true)} ${month.slice(0, 4)}`;
@@ -111,9 +115,84 @@ function Items({ items }: { items: PriceItem[] }) {
   );
 }
 
-export function PriceReportView({ report, subject }: { report: PriceReport; subject: string }) {
+const movement = (change: number) => {
+  const text = signedPercent(change);
+  return text === "0%" ? "even duur" : `${text.slice(1)} ${change > 0 ? "duurder" : "goedkoper"}`;
+};
+
+/** The image about prices. Like the other one, it leaves out what someone paid. */
+function PriceShare({ report, official }: { report: PriceReport; official: OfficialPrices | null }) {
+  const { change, months, items } = report;
+  const draw = useCallback((write: Write) => {
+    const up = items[0];
+    const down = items[items.length - 1];
+    let y = write("Mijn boodschappen werden", 110, 64, "#ffb3cf", "body");
+    y = write(movement(change), y + 50, 250, "#ffd23f");
+    y = write(`${monthName(months[0].month)} tot en met ${monthName(months[months.length - 1].month)}`, y + 40, 48, "#fdfdff", "body");
+    if (up.to > up.from) {
+      y = write(up.name, y + 110, 120, "#ff8a1f");
+      y = write(`grootste stijger, ${signedPercent(up.to / up.from - 1)}`, y + 20, 54, "#fdfdff", "body");
+    }
+    if (down.to < down.from) {
+      y = write(down.name, y + 90, 120, "#bfe05a");
+      write(`grootste daler, ${signedPercent(down.to / down.from - 1)}`, y + 20, 54, "#fdfdff", "body");
+    }
+    if (official) {
+      write(`Eten en drinken werd volgens het CBS ${movement(official.change)}, tot en met ${monthName(official.until)}.`, 1590, 44, "#fdfdff", "body", 3);
+    }
+  }, [change, months, items, official]);
+
+  return (
+    <section className="mt-20 max-w-4xl">
+      <ShareImage draw={draw} label={`mijn boodschappen werden ${movement(change)}`} fileName="bonjaar-prijzen.png">
+        <h3 className="sign text-[clamp(1.8rem,5vw,3.2rem)]">Laat je inflatie zien</h3>
+        <p className="text-lg leading-snug">
+          Je bedragen en winkels staan er niet op. Je grootste stijger en daler wel.
+        </p>
+      </ShareImage>
+    </section>
+  );
+}
+
+function OfficialNote({ official, label }: { official: OfficialPrices; label: string }) {
+  return (
+    <p className="mt-8 max-w-2xl text-lg leading-snug font-medium">
+      Tot en met {monthName(official.until)} werd {label.toLowerCase()} {movement(official.ownChange)}. Eten en drinken
+      werd volgens het CBS {movement(official.change)}.{" "}
+      <a
+        href="https://www.cbs.nl/nl-nl/cijfers/detail/86141NED"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline underline-offset-4"
+      >
+        Bron: CBS, voeding en alcoholvrije dranken
+      </a>
+    </p>
+  );
+}
+
+export function PriceReportView({ report, subject, label, products: histories, isOwn }: {
+  report: PriceReport;
+  /** Starts the headline, such as "Je vaste boodschappen". */
+  subject: string;
+  /** Names the line in the chart, such as "Jouw mandje". */
+  label: string;
+  products: ProductHistory[];
+  isOwn: boolean;
+}) {
   const { change, extra, months, categories, items } = report;
   const cost = extra === null || Math.abs(extra) < 0.01 ? null : euro(Math.abs(extra));
+  const [index, setIndex] = useState<PriceReport["months"]>([]);
+  const official = useMemo(() => alignOfficial(months, index), [months, index]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    void loadOfficial().then((loaded) => isCurrent && setIndex(loaded));
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
   return (
     <>
       <h2 className="sign max-w-5xl text-[clamp(2.4rem,8vw,6rem)]">{priceHeadline(subject, change)}</h2>
@@ -123,8 +202,11 @@ export function PriceReportView({ report, subject }: { report: PriceReport; subj
         {cost && `Alle prijswijzigingen samen ${extra! > 0 ? "kostten" : "scheelden"} je ${cost}. `}
         Bonuskorting telt niet mee.
       </p>
-      <PriceChart months={months} />
+      <PriceChart months={months} official={official} label={label} />
+      {official && <OfficialNote official={official} label={label} />}
+      {isOwn && <PriceShare report={report} official={official} />}
       {categories.length > 1 && <Categories categories={categories} />}
+      <ProductSearch products={histories} />
       <Items items={items} />
     </>
   );

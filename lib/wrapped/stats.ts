@@ -1,3 +1,4 @@
+import { compareYears } from "./comparison.ts";
 import { MAP_STORES } from "./netherlands.ts";
 import { comparePrices, NOT_GROCERIES } from "./prices.ts";
 import { dutchTime } from "./time.ts";
@@ -209,6 +210,7 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
     savedShare,
     stores: countStores(receipts),
     prices: summarizePrices(receipts),
+    comparison: compareYears(payload),
     persona: pickPersona({
       visitsPerWeek: visits / Math.max(1, days / 7),
       savedShare,

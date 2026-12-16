@@ -34,6 +34,12 @@ const NEW_PRICES: Record<string, [day: number, price: number][]> = {
 const priceOn = (day: number, name: string, price: number) =>
   (NEW_PRICES[name] ?? []).reduce((current, [start, next]) => (day >= start ? next : current), price);
 
+/** Last year had other habits: these were only bought then, instead of the ones that are new this year. */
+const OLD_HABITS: Record<string, [id: number, name: string]> = {
+  "Hummus naturel": [101, "Filet americain"],
+  "Griekse yoghurt": [102, "Vanillevla"],
+};
+
 const STORES: [street: string, city: string, postalCode: string, weight: number][] = [
   ["Händelstraat", "Utrecht", "3533GH", 62],
   ["Hammarskjöldhof", "Utrecht", "3527HE", 18],
@@ -87,15 +93,34 @@ function makeReceipt(day: number, year: number, random: () => number, store: Sto
   };
 }
 
+/** The same shelf a year earlier, a bit cheaper. */
+function makeOlderReceipt(day: number, year: number, random: () => number, store: Store): Receipt {
+  const receipt = makeReceipt(day, year, random, store);
+  const products = receipt.products.map((p) => {
+    const [id, name] = OLD_HABITS[p.name] ?? [p.id, p.name];
+    return { ...p, id, name, amount: (Math.round((p.amount / p.quantity) * 96) / 100) * p.quantity };
+  });
+  return { ...receipt, total: receipt.total * 0.96, discount: receipt.discount * 0.8, products };
+}
+
 export function samplePayload(): WrappedPayload {
   const year = 2026;
   const random = seeded(2026);
   const storeRandom = seeded(7);
   const receipts: Receipt[] = [];
-  const previous: WrappedPayload["previous"] = [];
+  const previousReceipts: Receipt[] = [];
+  const olderRandom = seeded(2025);
   for (let day = 1; day <= 348; day++) {
     if (random() < 0.41) receipts.push(makeReceipt(day, year, random, pickStore(storeRandom)));
-    if (random() < 0.36) previous.push({ date: new Date(Date.UTC(year - 1, 0, day, 12)).toISOString(), total: 25 });
+    if (random() < 0.36) previousReceipts.push(makeOlderReceipt(day, year - 1, olderRandom, pickStore(olderRandom)));
   }
-  return { version: 1, year, missing: 0, historyStart: `${year - 2}-03-01T12:00:00.000Z`, previous, receipts };
+  return {
+    version: 1,
+    year,
+    missing: 0,
+    historyStart: `${year - 2}-03-01T12:00:00.000Z`,
+    previous: previousReceipts.map(({ date, total }) => ({ date, total })),
+    receipts,
+    previousReceipts,
+  };
 }

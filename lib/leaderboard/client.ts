@@ -22,11 +22,14 @@ export const PROBLEMS: Record<Exclude<Problem, "crowd">, string> = {
   name: "Deze naam kan niet. Gebruik 2 tot 20 letters, cijfers of spaties, en houd het netjes.",
   taken: "Deze naam is al bezet. Kies een andere.",
   busy: "Dat waren veel pogingen. Probeer het over een uur opnieuw.",
+  group: "Deze groep bestaat niet. Controleer de code.",
+  groupName: "Deze groepsnaam kan niet. Gebruik 2 tot 20 letters, cijfers of spaties, en houd het netjes.",
+  full: "Deze groep zit vol.",
   unavailable: "De ranglijst is even niet bereikbaar. Probeer het later opnieuw.",
 };
 
-async function call<Result>(method: string, path: string, body?: object): Promise<Result> {
-  const response = await fetch(`/api/ranglijst${path}`, {
+export async function call<Result>(method: string, path: string, body?: object): Promise<Result> {
+  const response = await fetch(`/api/${path}`, {
     method,
     headers: body && { "content-type": "application/json" },
     body: body && JSON.stringify(body),
@@ -41,7 +44,7 @@ type Membership = { key: string; id: string; name: string };
 const MEMBERSHIP = "bonjaar:ranglijst";
 const REPORTED = "bonjaar:gemeld";
 
-const read = <Value>(key: string): Value | null => {
+export const read = <Value>(key: string): Value | null => {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {
@@ -57,24 +60,27 @@ export function loadLeaderboard(year?: number) {
   if (year) params.set("year", String(year));
   const id = membership()?.id;
   if (id) params.set("id", id);
-  return call<Leaderboard>("GET", `?${params}`);
+  return call<Leaderboard>("GET", `ranglijst?${params}`);
 }
 
 export async function join(year: number, name: string, scores: Scores) {
   const key = membership()?.key ?? crypto.randomUUID();
-  const { id, ...leaderboard } = await call<Leaderboard & { id: string }>("POST", "", { key, year, name, scores });
+  const { id, ...leaderboard } = await call<Leaderboard & { id: string }>("POST", "ranglijst", { key, year, name, scores });
   localStorage.setItem(MEMBERSHIP, JSON.stringify({ key, id, name } satisfies Membership));
   return leaderboard;
 }
 
 export async function leave() {
   const key = membership()?.key;
-  if (key) await call("DELETE", "", { key });
+  if (key) await call("DELETE", "ranglijst", { key });
   localStorage.removeItem(MEMBERSHIP);
 }
 
+export const hideReported = (id: string) =>
+  localStorage.setItem(REPORTED, JSON.stringify([...reportedIds(), id]));
+
 /** The name disappears for the person who reports it right away. */
 export async function report(year: number, id: string) {
-  await call("POST", "/meld", { year, id });
-  localStorage.setItem(REPORTED, JSON.stringify([...reportedIds(), id]));
+  await call("POST", "ranglijst/meld", { year, id });
+  hideReported(id);
 }

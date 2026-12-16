@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { LeaderboardView } from "@/components/leaderboard";
 
 export const metadata: Metadata = {
@@ -17,7 +18,9 @@ export default function LeaderboardPage() {
       <p className="mt-5 max-w-xl text-xl leading-snug font-medium">
         Deelnemers kiezen zelf een naam. Bedragen, winkels en producten staan er niet op.
       </p>
-      <LeaderboardView />
+      <Suspense fallback={<p className="mt-8 text-lg">De ranglijst wordt geladen.</p>}>
+        <LeaderboardView />
+      </Suspense>
       <p className="mt-6 flex flex-wrap gap-6 text-lg font-bold">
         <Link href="/#maken" className="underline underline-offset-4">Maak je jaar en doe mee</Link>
         <Link href="/privacy" className="underline underline-offset-4">Privacy</Link>

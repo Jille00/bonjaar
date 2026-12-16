@@ -73,7 +73,7 @@ export default function Home() {
             De extensie haalt je bonnen op met je eigen ah.nl-login en geeft ze door aan deze site, in
             je eigen browser. Daar rekenen we alles uit. We sturen je bonnen niet naar een server en
             bewaren ze niet. Sluit je Chrome, dan zijn ze weg. Alleen als je daar zelf voor kiest, sturen
-            we iets door: je naam en vier scores voor de ranglijst, of de prijzen van je producten.
+            we iets door: je naam en vier scores voor een ranglijst, of de prijzen van je producten.
           </p>
           <p>
             Alleen aankopen waarbij je je Bonuskaart scande tellen mee. Online bestellingen zitten er

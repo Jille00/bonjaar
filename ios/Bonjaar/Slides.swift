@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The slides of the website's components/slides.tsx, in the same order and colors.
 enum Slide: String, Identifiable {
-    case start, visits, moment, stores, products, categories, spent, prices, saved, persona, leaderboard, share
+    case start, visits, moment, stores, products, categories, spent, prices, saved, comparison, persona, leaderboard, share
 
     var id: String { rawValue }
 
@@ -13,6 +13,7 @@ enum Slide: String, Identifiable {
             (.products, stats.topProducts.count >= 3),
             (.categories, stats.categories.count >= 3),
             (.spent, true), (.prices, stats.prices != nil), (.saved, stats.saved > 0),
+            (.comparison, stats.comparison != nil),
             (.persona, true), (.leaderboard, true), (.share, true),
         ]
         return optional.filter(\.1).map(\.0)
@@ -29,6 +30,7 @@ enum Slide: String, Identifiable {
         case .spent: "Uitgegeven"
         case .prices: "Prijzen"
         case .saved: "Bespaard"
+        case .comparison: "Jaar tegen jaar"
         case .persona: "Jouw type"
         case .leaderboard: "Ranglijst"
         case .share: "Delen"
@@ -37,7 +39,7 @@ enum Slide: String, Identifiable {
 
     var grocery: String {
         switch self {
-        case .start: "jar"
+        case .start, .comparison: "jar"
         case .visits: "milk"
         case .moment: "bread"
         case .products, .leaderboard: "carrot"
@@ -55,7 +57,7 @@ enum Slide: String, Identifiable {
         case .visits, .prices: .radijs
         case .moment: .aubergine
         case .products, .leaderboard: .sla
-        case .categories: .mandarijn
+        case .categories, .comparison: .mandarijn
         case .spent: .spinazie
         case .saved: .kauwgom
         case .persona, .stores: .bosbes
@@ -87,6 +89,7 @@ struct SlideView: View {
             case .spent: spent
             case .prices: if let prices = stats.prices { PriceSlide(prices: prices, year: stats.year, isExample: isExample) }
             case .saved: saved
+            case .comparison: if let found = stats.comparison { ComparisonSlide(comparison: found, year: stats.year) }
             case .persona: persona
             case .leaderboard: LeaderboardSlide(stats: stats, isExample: isExample)
             case .share: ShareSlide(stats: stats)
@@ -221,6 +224,76 @@ private struct StoreMap: View {
             .frame(maxHeight: 360)
             .accessibilityElement()
             .accessibilityLabel("Kaart van Nederland met \(dots.count) winkels")
+    }
+}
+
+private struct ComparisonSlide: View {
+    let comparison: WrappedStats.Comparison
+    let year: Int
+
+    private var headline: String {
+        let difference = (comparison.spent[1] - comparison.spent[0]).rounded()
+        if difference == 0 { return "Je gaf evenveel uit als in \(String(year - 1))" }
+        return "Je gaf \(Format.euro(abs(difference), cents: false)) \(difference > 0 ? "meer" : "minder") uit dan in \(String(year - 1))"
+    }
+
+    private var rows: [(label: String, pair: [Double]?, format: (Double) -> String)] {
+        let count = { (value: Double) in Format.number(Int(value)) }
+        return [
+            ("Bezoeken", comparison.visits, count),
+            ("Uitgegeven", comparison.spent, { Format.euro($0, cents: false) }),
+            ("Gemiddelde bon", comparison.averageReceipt, { Format.euro($0) }),
+            ("Korting", comparison.savedShare, Format.percent),
+            ("Soorten producten", comparison.uniqueProducts, count),
+        ]
+    }
+
+    var body: some View {
+        // The second one is for small iPhones.
+        ViewThatFits(in: .vertical) {
+            content(headlineSize: 52, spacing: 20)
+            content(headlineSize: 36, spacing: 10)
+        }
+    }
+
+    private func content(headlineSize: CGFloat, spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
+            Sign(text: headline, size: headlineSize, width: .condensed)
+            Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: spacing * 0.4) {
+                GridRow {
+                    Color.clear.frame(width: 1, height: 1)
+                    Text(String(year - 1))
+                    Text(String(year))
+                }
+                .font(.title3.weight(.black))
+                ForEach(rows.filter { $0.pair != nil }, id: \.label) { row in
+                    GridRow {
+                        Text(row.label).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(row.format(row.pair?[0] ?? 0))
+                        Text(row.format(row.pair?[1] ?? 0)).bold()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .monospacedDigit()
+            .padding(.horizontal, 18)
+            .padding(.top, 16)
+            .padding(.bottom, 30)
+            .background(Color.melk, in: TornPaper())
+            habits("Nieuw op je band", comparison.started)
+            habits("Niet meer gekocht", comparison.stopped)
+            Text("Allebei tot en met \(Format.day(comparison.until)).").font(.subheadline.weight(.medium))
+        }
+    }
+
+    @ViewBuilder private func habits(_ label: String, _ names: [String]?) -> some View {
+        if let names, !names.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.headline)
+                Text(names.joined(separator: ", ")).lineLimit(2)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 

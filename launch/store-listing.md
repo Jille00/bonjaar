@@ -15,7 +15,7 @@
 > Zo werkt het:
 > 1. Log in op ah.nl.
 > 2. Klik op het icoon van Bonjaar en kies ‘Maak mijn jaar’.
-> 3. Laat het tabblad open staan. Met 200 bonnen duurt het ongeveer een minuut.
+> 3. Laat het tabblad open staan. Met 200 bonnen duurt het ongeveer een minuut. Vergelijk je met het jaar ervoor, dan duurt het langer.
 >
 > Je bonnen blijven in je browser en verdwijnen als je Chrome afsluit. Op de site kun je er zelf voor kiezen om scores of prijzen te delen. Anders krijgen wij niets.
 >

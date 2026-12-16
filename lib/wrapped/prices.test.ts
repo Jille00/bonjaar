@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { comparePrices, pricesToShare, reportPrices, type PriceSeries } from "./prices.ts";
+import { alignOfficial, comparePrices, pricesToShare, productHistories, reportPrices, type PriceSeries } from "./prices.ts";
 import { samplePayload } from "./sample.ts";
 import type { Receipt } from "./types.ts";
 
@@ -41,7 +41,7 @@ test("adds up what the changes cost, per product bought", () => {
   const report = comparePrices(receipts);
   // Two pieces on two receipts, each 50 cents more.
   close(report?.extra ?? undefined, 2);
-  assert.deepEqual(report?.items[0], { name: "P1", from: 1, to: 1.5, since: "2026-01", until: "2026-07" });
+  assert.deepEqual(report?.items[0], { name: "P1", from: 1, to: 1.5, since: "2026-01", until: "2026-07", points: [100, 100, 150, 150].map((cents, i) => ({ month: `2026-0${1 + 2 * i}`, cents })) });
   assert.deepEqual(report?.categories.map(({ name, products }) => [name, products]), [["Zuivel, eieren", 3]]);
   close(report?.categories[0].change, 1 / 4);
 });
@@ -58,4 +58,26 @@ test("shares one price per product and month, without the current month or loose
 test("the example has a price report", () => {
   const report = comparePrices(samplePayload().receipts);
   assert.ok(report && report.items.length > 10 && report.months.length === 12);
+});
+
+test("puts the official index next to someone's own line, as far as it goes", () => {
+  const own = ["2025-12", "2026-01", "2026-02"].map((month, i) => ({ month, index: 1 + i / 10 }));
+  const official = [{ month: "2025-11", index: 90 }, { month: "2025-12", index: 100 }, { month: "2026-01", index: 103 }];
+  const aligned = alignOfficial(own, official);
+  assert.equal(aligned?.until, "2026-01");
+  close(aligned?.change, 0.03);
+  close(aligned?.ownChange, 0.1);
+  assert.equal(alignOfficial(own, official.slice(0, 2)), null);
+  assert.equal(alignOfficial(own, []), null);
+});
+
+test("remembers the price of every product, also when it was bought once", () => {
+  const histories = productHistories([
+    receipt("2026-03-02T12:00:00Z", [line(1, 3, 2), line(2, 1.2, 0.4)]),
+    receipt("2026-01-02T12:00:00Z", [line(1, 1), line(3, 5)]),
+  ]);
+  assert.deepEqual(histories, [
+    { name: "P1", points: [{ month: "2026-01", cents: 100 }, { month: "2026-03", cents: 150 }] },
+    { name: "P3", points: [{ month: "2026-01", cents: 500 }] },
+  ]);
 });

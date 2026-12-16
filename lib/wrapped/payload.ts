@@ -49,6 +49,7 @@ export function isWrappedPayload(v: unknown): v is WrappedPayload {
     Array.isArray(v.previous) &&
     v.previous.every((p) => isObject(p) && isDate(p.date) && isNumber(p.total)) &&
     Array.isArray(v.receipts) &&
-    v.receipts.every(isReceipt)
+    v.receipts.every(isReceipt) &&
+    (v.previousReceipts === undefined || (Array.isArray(v.previousReceipts) && v.previousReceipts.every(isReceipt)))
   );
 }

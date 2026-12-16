@@ -12,7 +12,7 @@ Run `xcodegen generate` again after changing `project.yml`, `lib/wrapped/` or `c
 ## Shared with the website
 
 - `extension/collect.js` reads the receipts. The app bundles it unchanged.
-- `scripts/build-ios.mjs` turns `stats.ts`, `prices.ts`, `archive.ts`, `sample.ts` and the grocery drawings into files for the app.
+- `scripts/build-ios.mjs` turns `stats.ts`, `prices.ts`, `comparison.ts`, `archive.ts`, `sample.ts` and the grocery drawings into files for the app.
 
 The slides exist twice: in `components/slides.tsx` and in `Bonjaar/Slides.swift`. Change both.
 
@@ -22,6 +22,6 @@ The AH login is kept in memory and is gone when the login screen closes. Receipt
 
 ## Leaderboard and shared prices
 
-Both live on the website (`app/api/ranglijst` and `app/api/prijzen`), and only get what people choose to share. To try the app against a local site, run this once
+Both live on the website (`app/api/ranglijst`, `app/api/groepen` and `app/api/prijzen`), and only get what people choose to share. To try the app against a local site, run this once
 for the simulator: `xcrun simctl spawn booted defaults write com.jillevdt.bonjaar site http://localhost:3000`.
 The site needs `KV_REST_API_URL` and `KV_REST_API_TOKEN` from an Upstash Redis database.

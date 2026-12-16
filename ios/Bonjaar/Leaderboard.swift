@@ -8,6 +8,10 @@ struct Leaderboard: Decodable {
     let people: Int
     let boards: [String: [Row]]
     let mine: [String: Int]?
+    /// Only for the board of a group of friends.
+    var group: Group?
+
+    struct Group: Decodable { let code: String; let name: String }
 }
 
 enum Board: String, CaseIterable, Identifiable {
@@ -44,6 +48,12 @@ enum Board: String, CaseIterable, Identifiable {
     }
 }
 
+extension Board {
+    static func scores(in stats: WrappedStats) -> [String: Double] {
+        Dictionary(uniqueKeysWithValues: allCases.map { ($0.rawValue, $0.score(in: stats)) })
+    }
+}
+
 struct LeaderboardProblem: LocalizedError {
     let code: String
 
@@ -53,12 +63,15 @@ struct LeaderboardProblem: LocalizedError {
         case "name": "Deze naam kan niet. Gebruik 2 tot 20 letters, cijfers of spaties, en houd het netjes."
         case "taken": "Deze naam is al bezet. Kies een andere."
         case "busy": "Dat waren veel pogingen. Probeer het over een uur opnieuw."
+        case "group": "Deze groep bestaat niet. Controleer de code."
+        case "groupName": "Deze groepsnaam kan niet. Gebruik 2 tot 20 letters, cijfers of spaties, en houd het netjes."
+        case "full": "Deze groep zit vol."
         default: "De ranglijst is even niet bereikbaar. Probeer het later opnieuw."
         }
     }
 }
 
-/// Talks to the leaderboard on the website. Only the chosen name and four scores are ever sent.
+/// Talks to the leaderboard and the groups on the website. Only a chosen name and four scores are ever sent.
 @MainActor
 @Observable
 final class LeaderboardClient {
@@ -83,6 +96,8 @@ final class LeaderboardClient {
     private init() {
         membership = storage.data(forKey: "ranglijst").flatMap { try? JSONDecoder().decode(Membership.self, from: $0) }
         reported = Set(storage.stringArray(forKey: "gemeld") ?? [])
+        saved = storage.data(forKey: "groepen").flatMap { try? JSONDecoder().decode(Groups.self, from: $0) }
+            ?? Groups(key: UUID().uuidString.lowercased(), list: [])
     }
 
     func load(year: Int?) async throws -> Leaderboard {
@@ -94,8 +109,9 @@ final class LeaderboardClient {
 
     func join(name: String, stats: WrappedStats) async throws -> Leaderboard {
         let key = membership?.key ?? UUID().uuidString.lowercased()
-        let scores = Dictionary(uniqueKeysWithValues: Board.allCases.map { ($0.rawValue, $0.score(in: stats)) })
-        let data = try await call("POST", body: ["key": key, "year": stats.year, "name": name, "scores": scores])
+        let data = try await call(
+            "POST", body: ["key": key, "year": stats.year, "name": name, "scores": Board.scores(in: stats)]
+        )
         membership = Membership(key: key, id: try JSONDecoder().decode(Joined.self, from: data).id, name: name)
         return try JSONDecoder().decode(Leaderboard.self, from: data)
     }
@@ -110,11 +126,70 @@ final class LeaderboardClient {
         reported.insert(row.id)
     }
 
+    // MARK: Groups of friends
+
+    /// A place in one group. The key is not the one of the public list, so the two can't be connected.
+    struct SavedGroup: Codable, Identifiable {
+        let code: String
+        let group: String
+        let id: String
+        let name: String
+        /// The scores that the group has, so that they are only sent again after a change.
+        let sent: [String: [String: Double]]
+    }
+    private struct Groups: Codable { let key: String; var list: [SavedGroup] }
+    enum Target { case code(String), new(String) }
+
+    private var saved: Groups {
+        didSet { storage.set(try? JSONEncoder().encode(saved), forKey: "groepen") }
+    }
+    var groups: [SavedGroup] { saved.list }
+
+    func place(in code: String) -> SavedGroup? { saved.list.first { $0.code == code } }
+
+    func load(group code: String, year: Int) async throws -> Leaderboard {
+        var query = [URLQueryItem(name: "code", value: code), URLQueryItem(name: "year", value: String(year))]
+        if let id = place(in: code)?.id { query.append(URLQueryItem(name: "id", value: id)) }
+        return try await JSONDecoder().decode(Leaderboard.self, from: call("GET", api: "groepen", query: query))
+    }
+
+    /// Joins a group or makes a new one. Also updates the scores of someone who is already in it.
+    func join(
+        _ target: Target, name: String, year: Int, years: [String: [String: Double]]
+    ) async throws -> Leaderboard {
+        var body: [String: Any] = ["key": saved.key, "name": name, "year": year, "years": years]
+        switch target {
+        case .code(let code): body["code"] = code
+        case .new(let group): body["groupName"] = group
+        }
+        let data = try await call("POST", api: "groepen", body: body)
+        let board = try JSONDecoder().decode(Leaderboard.self, from: data)
+        guard let group = board.group else { throw LeaderboardProblem(code: "unavailable") }
+        let id = try JSONDecoder().decode(Joined.self, from: data).id
+        let place = SavedGroup(code: group.code, group: group.name, id: id, name: name, sent: years)
+        if let index = saved.list.firstIndex(where: { $0.code == group.code }) {
+            saved.list[index] = place
+        } else {
+            saved.list.append(place)
+        }
+        return board
+    }
+
+    func leave(group code: String) async throws {
+        _ = try await call("DELETE", api: "groepen", body: ["key": saved.key, "code": code])
+        saved.list.removeAll { $0.code == code }
+    }
+
+    func report(_ row: Leaderboard.Row, group code: String) async throws {
+        _ = try await call("PATCH", api: "groepen", body: ["code": code, "id": row.id])
+        reported.insert(row.id)
+    }
+
     private func call(
-        _ method: String, path: String = "", query: [URLQueryItem] = [], body: [String: Any]? = nil
+        _ method: String, api: String = "ranglijst", path: String = "", query: [URLQueryItem] = [], body: [String: Any]? = nil
     ) async throws -> Data {
         do {
-            return try await Site.call(method, "ranglijst\(path)", query: query, body: body)
+            return try await Site.call(method, "\(api)\(path)", query: query, body: body)
         } catch {
             throw LeaderboardProblem(code: error.code)
         }
@@ -136,7 +211,7 @@ struct LeaderboardSlide: View {
             MainButtonLabel(title: isExample || mine != nil ? "Bekijk de ranglijst" : "Doe mee")
         }
         .sheet(isPresented: $isOpen) {
-            LeaderboardView(year: stats.year, stats: isExample ? nil : stats) { mine = $0 }
+            LeaderboardView(year: stats.year, stats: isExample ? nil : stats, isExample: isExample) { mine = $0 }
         }
         .task {
             guard !isExample, client.id != nil else { return }
@@ -169,21 +244,41 @@ private struct ScoreGrid: View {
 }
 
 struct LeaderboardView: View {
-    /// The year to start with. Without one, the website picks the latest.
-    let year: Int?
-    /// Set when people come from their own story, so that they can take part.
-    var stats: WrappedStats?
-    var onChange: ([String: Int]?) -> Void = { _ in }
+    private enum Source: Equatable { case everyone, group(String), new }
+    private struct Request: Equatable { let source: Source; let year: Int }
 
+    /// Set when people come from their own story, so that they can join the public list.
+    var stats: WrappedStats?
+    var isExample = false
+    var onChange: ([String: Int]?) -> Void
+
+    @Environment(YearModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var source = Source.everyone
+    @State private var year: Int
     @State private var data: Leaderboard?
     @State private var board = Board.visits
     @State private var name = ""
     @State private var problem: String?
     @State private var isBusy = false
     @State private var isLeaving = false
-    @FocusState private var isTyping: Bool
+    @State private var updated: Set<String> = []
     private let client = LeaderboardClient.shared
+
+    init(year: Int?, stats: WrappedStats? = nil, isExample: Bool = false, onChange: @escaping ([String: Int]?) -> Void = { _ in }) {
+        // In January people still look back at the year that just ended.
+        let latest = Calendar.current.component(.year, from: .now.addingTimeInterval(-31 * 86_400))
+        _year = State(initialValue: year ?? latest)
+        self.stats = stats
+        self.isExample = isExample
+        self.onChange = onChange
+    }
+
+    private var canJoinGroups: Bool { !isExample && !model.years.isEmpty }
+    private var myId: String? {
+        if case .group(let code) = source { return client.place(in: code)?.id }
+        return client.id
+    }
 
     var body: some View {
         ScrollView {
@@ -193,25 +288,25 @@ struct LeaderboardView: View {
                     Spacer()
                     Button("Sluit") { dismiss() }.font(.headline).frame(minHeight: 44)
                 }
-                if let stats { joinForm(stats) }
-                if let problem {
-                    Text(problem)
-                        .font(.headline)
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.vla)
-                        .foregroundStyle(Color.aubergine)
+                sources
+                if source == .new {
+                    NewGroupView(canJoin: canJoinGroups, isBusy: isBusy, join: joinGroup)
+                    problemNote
+                } else {
+                    if source == .everyone, let stats { joinForm(stats) }
+                    if let group = data?.group { groupHeader(group) }
+                    problemNote
+                    pickers
+                    receipt
+                    Text("De scores komen van de telefoons en browsers van de deelnemers. Wij kunnen ze niet controleren. Bedragen, winkels en producten staan er niet op.")
+                        .font(.footnote)
                 }
-                pickers
-                receipt
-                Text("De scores komen van de telefoons en browsers van de deelnemers. Wij kunnen ze niet controleren. Bedragen, winkels en producten staan er niet op.")
-                    .font(.footnote)
                 PrivacyLink().font(.headline).underline().frame(minHeight: 44)
-                if client.id != nil {
-                    Button("Haal mij van de ranglijst") { isLeaving = true }
-                        .font(.headline)
-                        .underline()
-                        .frame(minHeight: 44)
+                if source == .everyone, client.id != nil {
+                    Button("Haal mij van de ranglijst") { isLeaving = true }.font(.headline).underline().frame(minHeight: 44)
+                }
+                if case .group = source {
+                    Button("Verlaat de groep") { isLeaving = true }.font(.headline).underline().frame(minHeight: 44)
                 }
             }
             .padding(24)
@@ -220,22 +315,38 @@ struct LeaderboardView: View {
         .foregroundStyle(Color.melk)
         .background(Color.bosbes)
         .disabled(isBusy)
-        .task {
-            name = client.name ?? ""
-            await load(year)
-        }
-        .alert("Van de ranglijst af?", isPresented: $isLeaving) {
-            Button("Haal mij eraf", role: .destructive) {
-                run {
-                    try await client.leave()
-                    name = ""
-                    onChange(nil)
-                    data = try await client.load(year: data?.year ?? year)
-                }
-            }
+        .onAppear { name = client.name ?? "" }
+        .task(id: Request(source: source, year: year)) { await load() }
+        .alert(source == .everyone ? "Van de ranglijst af?" : "Groep verlaten?", isPresented: $isLeaving) {
+            Button(source == .everyone ? "Haal mij eraf" : "Verlaat de groep", role: .destructive, action: leave)
             Button("Blijf erop", role: .cancel) {}
         } message: {
-            Text("Je naam en je scores van alle jaren worden gewist.")
+            Text("Je naam en je scores van alle jaren worden \(source == .everyone ? "" : "uit deze groep ")gewist.")
+        }
+    }
+
+    private var sources: some View {
+        ScrollView(.horizontal) {
+            HStack {
+                Pill(title: "Iedereen", isSelected: source == .everyone) { pick(.everyone) }
+                ForEach(client.groups) { group in
+                    Pill(title: group.group, isSelected: source == .group(group.code)) { pick(.group(group.code)) }
+                }
+                Pill(title: client.groups.isEmpty ? "Met vrienden" : "Nieuwe groep", isSelected: source == .new) { pick(.new) }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+    }
+
+    @ViewBuilder private var problemNote: some View {
+        if let problem {
+            Text(problem)
+                .font(.headline)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.vla)
+                .foregroundStyle(Color.aubergine)
         }
     }
 
@@ -244,28 +355,32 @@ struct LeaderboardView: View {
             Text("Kies een naam. Iedereen kan die zien, samen met je vier scores van \(String(stats.year)). Gebruik liever niet je volledige naam.")
                 .font(.body.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
-            TextField("", text: $name, prompt: Text("Je naam op de lijst").foregroundStyle(Color.aubergine.opacity(0.6)))
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .focused($isTyping)
-                .font(.title3)
-                .padding(14)
-                .foregroundStyle(Color.aubergine)
-                .background(Color.melk)
+            EntryField(prompt: "Je naam op de lijst", text: $name)
             Button {
-                isTyping = false
                 run {
-                    let joined = try await client.join(
-                        name: name.trimmingCharacters(in: .whitespaces), stats: stats
-                    )
+                    let joined = try await client.join(name: name.trimmingCharacters(in: .whitespaces), stats: stats)
+                    year = stats.year
                     data = joined
                     onChange(joined.mine)
                 }
             } label: {
-                MainButtonLabel(title: data?.mine == nil ? "Zet mij erop" : "Werk mijn naam en scores bij")
+                MainButtonLabel(title: client.id == nil ? "Zet mij erop" : "Werk mijn naam en scores bij")
             }
             .disabled(name.trimmingCharacters(in: .whitespaces).count < 2)
+        }
+    }
+
+    private func groupHeader(_ group: Leaderboard.Group) -> some View {
+        let code = "\(group.code.prefix(4))-\(group.code.suffix(4))"
+        return VStack(alignment: .leading, spacing: 10) {
+            Sign(text: group.name, size: 44, width: .condensed, maxLines: 2)
+            Text("Code: \(Text(code).bold())").font(.title3)
+            ShareLink(
+                item: URL(string: "https://bonjaar.vercel.app/ranglijst?groep=\(group.code)")!,
+                message: Text("Doe mee met \(group.name) op Bonjaar. De code is \(code).")
+            ) {
+                MainButtonLabel(title: "Nodig vrienden uit")
+            }
         }
     }
 
@@ -274,7 +389,7 @@ struct LeaderboardView: View {
             let latest = Calendar.current.component(.year, from: .now)
             HStack {
                 ForEach([latest, latest - 1, latest - 2], id: \.self) { item in
-                    Pill(title: String(item), isSelected: data?.year == item) { Task { await load(item) } }
+                    Pill(title: String(item), isSelected: year == item) { year = item }
                 }
             }
             ScrollView(.horizontal) {
@@ -294,12 +409,12 @@ struct LeaderboardView: View {
             if let data {
                 let rows = (data.boards[board.rawValue] ?? []).filter { !client.reported.contains($0.id) }
                 if rows.isEmpty {
-                    Text("Nog niemand voor \(String(data.year)). Zet jezelf als eerste op de lijst vanuit je jaaroverzicht.")
+                    Text(source == .everyone
+                        ? "Nog niemand voor \(String(data.year)). Zet jezelf als eerste op de lijst vanuit je jaaroverzicht."
+                        : "Nog niemand in deze groep heeft scores van \(String(data.year)).")
                 }
                 ForEach(rows) { row in
-                    RowView(row: row, board: board, isMine: row.id == client.id) {
-                        run { try await client.report(row, year: data.year) }
-                    }
+                    RowView(row: row, board: board, isMine: row.id == myId) { report(row, year: data.year) }
                 }
             } else {
                 Text(problem == nil ? "De ranglijst wordt geladen." : "Geen ranglijst geladen.")
@@ -313,12 +428,69 @@ struct LeaderboardView: View {
         .background(Color.melk, in: TornPaper())
     }
 
-    private func load(_ year: Int?) async {
+    private func pick(_ new: Source) {
+        guard new != source else { return }
+        source = new
+        data = nil
+        problem = nil
+    }
+
+    private func load() async {
         do {
-            data = try await client.load(year: year)
+            let loaded: Leaderboard
+            switch source {
+            case .new: return
+            case .everyone: loaded = try await client.load(year: year)
+            case .group(let code):
+                // People agreed to this when they joined, so that the group never looks at old scores.
+                if let place = client.place(in: code), canJoinGroups, !updated.contains(code) {
+                    let scores = model.scoresByYear()
+                    if scores != place.sent {
+                        _ = try await client.join(.code(code), name: place.name, year: year, years: scores)
+                    }
+                    updated.insert(code)
+                }
+                loaded = try await client.load(group: code, year: year)
+            }
+            guard !Task.isCancelled else { return }
+            data = loaded
             problem = nil
         } catch {
-            problem = error.localizedDescription
+            if !Task.isCancelled { problem = error.localizedDescription }
+        }
+    }
+
+    private func joinGroup(_ target: LeaderboardClient.Target, name: String) {
+        run {
+            let joined = try await client.join(target, name: name, year: year, years: model.scoresByYear())
+            guard let code = joined.group?.code else { return }
+            updated.insert(code)
+            data = joined
+            source = .group(code)
+        }
+    }
+
+    private func leave() {
+        run {
+            if case .group(let code) = source {
+                try await client.leave(group: code)
+                pick(.everyone)
+            } else {
+                try await client.leave()
+                name = ""
+                onChange(nil)
+                data = try await client.load(year: year)
+            }
+        }
+    }
+
+    private func report(_ row: Leaderboard.Row, year: Int) {
+        run {
+            if case .group(let code) = source {
+                try await client.report(row, group: code)
+            } else {
+                try await client.report(row, year: year)
+            }
         }
     }
 
@@ -329,6 +501,65 @@ struct LeaderboardView: View {
             do { try await action() } catch { problem = error.localizedDescription }
             isBusy = false
         }
+    }
+}
+
+/// Where people make a group of friends or join one with a code.
+private struct NewGroupView: View {
+    let canJoin: Bool
+    let isBusy: Bool
+    let join: (LeaderboardClient.Target, String) -> Void
+    @State private var group = ""
+    @State private var code = ""
+    @State private var name = ""
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Sign(text: "Wie van je vrienden wint?", size: 48, width: .condensed)
+            if canJoin {
+                Text("Iedereen met de code ziet je naam en je vier scores per jaar. Open je de groep later opnieuw, dan werken we je scores bij. Je staat er niet mee op de openbare ranglijst.")
+                    .font(.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                EntryField(prompt: "Jouw naam in de groep", text: $name)
+                block("Ik heb een code", prompt: "Code", text: $code, button: "Doe mee", shortest: 8) { join(.code(code), trimmed) }
+                block("Maak een groep", prompt: "Naam van de groep", text: $group, button: "Maak groep", shortest: 2) { join(.new(group), trimmed) }
+            } else {
+                Text("Haal eerst je bonnen op. Daarna maak je een groep of doe je mee met een code.").font(.body.weight(.medium))
+            }
+        }
+    }
+
+    private func block(
+        _ title: String, prompt: String, text: Binding<String>, button: String, shortest: Int, action: @escaping () -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Sign(text: title, size: 30, width: .condensed, maxLines: 1, available: UIScreen.main.bounds.width - 88)
+            EntryField(prompt: prompt, text: text)
+            Button(action: action) { MainButtonLabel(title: button) }
+                .disabled(trimmed.count < 2 || text.wrappedValue.trimmingCharacters(in: .whitespaces).count < shortest)
+        }
+        .padding(20)
+        .foregroundStyle(Color.aubergine)
+        .background(Color.sla)
+    }
+}
+
+/// A text field on white paper, without corrections because names and products are not in the dictionary.
+struct EntryField: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(prompt).foregroundStyle(Color.aubergine.opacity(0.6)))
+            .autocorrectionDisabled()
+            .submitLabel(.done)
+            .font(.title3)
+            .padding(14)
+            .foregroundStyle(Color.aubergine)
+            .background(Color.melk)
+            .accessibilityLabel(prompt)
     }
 }
 

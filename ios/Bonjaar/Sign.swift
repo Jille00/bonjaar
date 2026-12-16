@@ -82,6 +82,7 @@ struct Note: View {
 
 struct MainButtonLabel: View {
     let title: String
+    @Environment(\.isEnabled) private var isEnabled
     var body: some View {
         Text(title)
             .font(.title3.bold())
@@ -89,5 +90,6 @@ struct MainButtonLabel: View {
             .padding(.vertical, 18)
             .background(Color.aubergine, in: .capsule)
             .foregroundStyle(Color.melk)
+            .opacity(isEnabled ? 1 : 0.45)
     }
 }

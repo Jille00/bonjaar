@@ -4,7 +4,13 @@ Texts for version 1.1. Version 1.0 was submitted without the page about prices. 
 
 ## Nieuw in deze versie
 
-Zie welke boodschappen duurder en goedkoper werden, over één jaar of al je jaren samen. Deel je prijzen als je wilt, en bekijk de inflatie van iedereen die meedoet.
+Zie welke boodschappen duurder en goedkoper werden, over één jaar of al je jaren samen. Je ziet de officiële cijfers van het CBS ernaast en zoekt elke prijs van een product op.
+
+Ook nieuw:
+• vergelijk je jaar met het jaar ervoor
+• speel in een groep tegen je vrienden
+• deel je eigen inflatie als afbeelding
+• deel je prijzen als je wilt, en bekijk de inflatie van iedereen die meedoet
 
 ## Ondertitel
 
@@ -33,7 +39,10 @@ RANGLIJST
 Doe mee als je wilt. Je kiest zelf een naam, en alleen die naam en vier scores komen op de lijst. Je bedragen, winkels en producten niet. Je haalt jezelf er altijd weer af.
 
 PRIJZEN
-Volg wat een mandje van € 100 je door de jaren heen kost, per schap en per product. Deel je prijzen als je wilt, zonder naam, en zie samen met anderen hoe hard de boodschappen stijgen.
+Volg wat een mandje van € 100 je door de jaren heen kost, per schap en per product. Deel je prijzen als je wilt, zonder naam, en zie samen met anderen hoe hard de boodschappen stijgen. De cijfers van het CBS staan ernaast.
+
+MET VRIENDEN
+Maak een groep, deel de code en zie wie het vaakst aan de kassa stond.
 
 JE BONNEN BLIJVEN OP JE TELEFOON
 Bonjaar stuurt je bonnen nergens heen. Je logt in op de pagina van Albert Heijn zelf en we bewaren je wachtwoord niet. Je wist alles met één knop.
@@ -67,13 +76,16 @@ PRICES
 LEADERBOARD (USER-CHOSEN NAMES)
 Joining is optional. Only a chosen display name and four scores are sent to our server. Names are filtered. Every name has a flag button to report it: it is hidden for the reporter at once, and for everyone after three reports. People can remove themselves with "Haal mij van de ranglijst". Contact details are behind "Privacy en contact".
 
+GROUPS
+"Met vrienden" on the leaderboard makes a private group with a code, or joins one. The same name filter and flag button apply, and "Verlaat de groep" removes someone. Making or joining a group needs imported receipts.
+
 Bonjaar is an independent project. It isn't affiliated with or endorsed by Albert Heijn, and doesn't use its logo.
 
 ## App Privacy (by hand in App Store Connect)
 
 Data collection: yes. Nothing is used for tracking. All three are for "App Functionality" and linked to the user.
 
-- **User ID**: the chosen leaderboard name and its random id.
+- **User ID**: the chosen name and random id, on the leaderboard and in groups.
 - **Purchase History**: the four leaderboard scores, and the product prices that someone shares.
 - **User ID** also covers the random code that remembers which months someone shared.
 - **Other Data Types**: a hash of the IP address, kept with a report about a name.

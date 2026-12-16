@@ -18,7 +18,7 @@ async function render() {
   $("consent").hidden = Boolean(consent);
   $("status").hidden = !consent;
   if (!consent) {
-    for (const id of ["progress", "year-field", "start", "open-shop", "clear"]) $(id).hidden = true;
+    for (const id of ["progress", "year-field", "previous-field", "start", "open-shop", "clear"]) $(id).hidden = true;
     return;
   }
 
@@ -29,6 +29,7 @@ async function render() {
   $("progress").hidden = !busy;
   $("progress").value = run?.progress ?? 0;
   $("year-field").hidden = busy || !tab;
+  $("previous-field").hidden = busy || !tab;
   $("start").hidden = busy || !tab;
   $("open-shop").hidden = busy || Boolean(tab);
   $("clear").hidden = busy || !payload;
@@ -51,7 +52,7 @@ function fillYears() {
 $("start").addEventListener("click", async () => {
   const tab = await findShopTab();
   if (!tab) return render();
-  await chrome.storage.local.set({ year: Number($("year").value) });
+  await chrome.storage.local.set({ year: Number($("year").value), withPrevious: $("with-previous").checked });
   await chrome.storage.session.set({ run: { status: "busy", progress: 0, tabId: tab.id } });
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["collect.js"] });

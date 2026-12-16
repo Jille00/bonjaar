@@ -41,12 +41,14 @@ export function summarizeYears(receipts: SavedReceipt[]): YearSummary[] {
 /** One year of the saved receipts, in the shape that computeStats expects. */
 export function payloadForYear(receipts: SavedReceipt[], year: number): WrappedPayload {
   const inYear = (wanted: number) => receipts.filter((r) => dutchTime(r.date).year === wanted);
+  const previousReceipts = inYear(year - 1);
   return {
     version: 1,
     year,
     missing: 0,
     historyStart: oldestDate(receipts),
-    previous: inYear(year - 1).map(({ date, total }) => ({ date, total })),
+    previous: previousReceipts.map(({ date, total }) => ({ date, total })),
     receipts: inYear(year),
+    previousReceipts,
   };
 }

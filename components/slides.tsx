@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { euro, percent, priceHeadline, shortDate, wholeEuro } from "@/lib/wrapped/format";
 import { MAP_HEIGHT, MAP_OUTLINE, MAP_WIDTH } from "@/lib/wrapped/netherlands";
-import type { PriceChange, WrappedStats } from "@/lib/wrapped/types";
+import type { Pair, PriceChange, WrappedStats, YearComparison } from "@/lib/wrapped/types";
 import type { GroceryKind } from "./groceries";
 import { JoinSlide } from "./leaderboard";
 import { ShareCard } from "./share-card";
@@ -178,6 +178,62 @@ function PriceTag({ label, change }: { label: string; change: PriceChange }) {
   );
 }
 
+function spentHeadline([before, after]: Pair, year: number) {
+  const difference = Math.round(after - before);
+  if (difference === 0) return `Je gaf evenveel uit als in ${year}`;
+  return `Je gaf ${wholeEuro(Math.abs(difference))} ${difference > 0 ? "meer" : "minder"} uit dan in ${year}`;
+}
+
+function Versus({ comparison, year }: { comparison: YearComparison; year: number }) {
+  const { visits, spent, averageReceipt, savedShare, uniqueProducts, started, stopped } = comparison;
+  const count = (n: number) => n.toLocaleString("nl-NL");
+  const rows: [label: string, pair: Pair | null, format: (n: number) => string][] = [
+    ["Bezoeken", visits, count],
+    ["Uitgegeven", spent, wholeEuro],
+    ["Gemiddelde bon", averageReceipt, euro],
+    ["Korting", savedShare, percent],
+    ["Soorten producten", uniqueProducts, count],
+  ];
+  const habits = ([["Nieuw op je band", started], ["Niet meer gekocht", stopped]] as const).filter(
+    ([, names]) => names && names.length > 0,
+  );
+  return (
+    <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:gap-14">
+      <table className="receipt-paper w-full max-w-md bg-melk text-aubergine">
+        <thead>
+          <tr className="sign text-2xl">
+            <td />
+            <th scope="col" className="px-3 pt-4 pb-1 text-right">{year - 1}</th>
+            <th scope="col" className="pt-4 pr-5 pb-1 text-right">{year}</th>
+          </tr>
+        </thead>
+        <tbody className="tabular-nums">
+          {rows.map(([label, pair, format]) =>
+            pair && (
+              <tr key={label}>
+                <th scope="row" className="py-1 pl-5 text-left leading-tight font-medium">{label}</th>
+                <td className="px-3 py-1 text-right">{format(pair[0])}</td>
+                <td className="py-1 pr-5 text-right font-bold">{format(pair[1])}</td>
+              </tr>
+            ),
+          )}
+        </tbody>
+        <tfoot aria-hidden="true"><tr><td className="h-8" /></tr></tfoot>
+      </table>
+      {habits.length > 0 && (
+        <dl className="flex max-w-md flex-col gap-3 text-lg leading-snug sm:gap-6 sm:text-xl">
+          {habits.map(([label, names]) => (
+            <div key={label}>
+              <dt className="font-bold">{label}</dt>
+              <dd>{names?.join(", ")}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
 export function buildSlides(stats: WrappedStats, example: boolean): Slide[] {
   const days = stats.daysBetweenVisits.toLocaleString("nl-NL", { maximumFractionDigits: 1 });
   const others = stats.uniqueProducts - stats.topProducts.length;
@@ -313,6 +369,19 @@ export function buildSlides(stats: WrappedStats, example: boolean): Slide[] {
             </span>
           </h2>
           <Note>Dat is {percent(stats.savedShare)} korting op alles wat je kocht.</Note>
+        </>
+      ),
+    },
+    stats.comparison !== null && {
+      id: "comparison",
+      label: "Jaar tegen jaar",
+      grocery: "jar",
+      color: "bg-mandarijn text-aubergine",
+      content: (
+        <>
+          <Headline>{spentHeadline(stats.comparison.spent, stats.year - 1)}</Headline>
+          <Versus comparison={stats.comparison} year={stats.year} />
+          <p className="text-base font-medium">Allebei tot en met {shortDate(stats.comparison.until)}.</p>
         </>
       ),
     },
