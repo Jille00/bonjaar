@@ -22,7 +22,8 @@ function countProducts(receipts: Receipt[]) {
       // Some lines have no product id, so those are told apart by name.
       const key = p.id > 0 ? p.id : p.name;
       const entry = products.get(key) ?? { name: p.name, quantity: 0, receipts: 0 };
-      entry.quantity += p.quantity;
+      // Loose products have a weight in kilos, so those count once per line.
+      entry.quantity += Number.isInteger(p.quantity) ? p.quantity : 1;
       if (!seen.has(key)) entry.receipts += 1;
       seen.add(key);
       products.set(key, entry);
@@ -175,12 +176,7 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
   const firstDay = start?.year === payload.year ? start.dayOfYear : 1;
   const days = Math.max(1, last.dayOfYear - firstDay + 1);
 
-  const lastYearIsComplete = start !== null && start.year < payload.year - 1;
-  const previousVisits = payload.previous.filter((p) => {
-    const t = dutchTime(p.date);
-    return t.year === payload.year - 1 && t.monthDay <= last.monthDay;
-  }).length;
-
+  const comparison = compareYears(payload);
   const spent = sum(receipts.map((r) => r.total));
   const saved = sum(receipts.map((r) => Math.abs(r.discount)));
   const savedShare = spent + saved > 0 ? saved / (spent + saved) : 0;
@@ -195,7 +191,7 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
     visits,
     daysBetweenVisits: days / visits,
     busiestMonth: { name: MONTHS[month], visits: months[month] },
-    visitsChange: lastYearIsComplete && previousVisits > 0 ? visits - previousVisits : null,
+    visitsChange: comparison && comparison.visits[1] - comparison.visits[0],
     weekdays,
     hours,
     topWeekday: WEEKDAYS[indexOfMax(weekdays)],
@@ -210,7 +206,7 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
     savedShare,
     stores: countStores(receipts),
     prices: summarizePrices(receipts),
-    comparison: compareYears(payload),
+    comparison,
     persona: pickPersona({
       visitsPerWeek: visits / Math.max(1, days / 7),
       savedShare,

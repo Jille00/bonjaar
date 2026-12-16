@@ -20,6 +20,8 @@ struct StoryView: View {
                     .frame(minHeight: 44)
             }
             .padding(.horizontal, 24)
+            // Leaves room for the slide, which does grow along with the text size.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
 
             SlideView(slide: slide, stats: stats, isExample: isExample)
                 .id(slide)
@@ -88,6 +90,7 @@ private struct Belt: View {
                 .padding(.horizontal, 16)
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .frame(height: 108)
         .background { Color.rubber.ignoresSafeArea(edges: .bottom) }
         .overlay(alignment: .top) { Color(hex: 0x8F8A93).frame(height: 7) }

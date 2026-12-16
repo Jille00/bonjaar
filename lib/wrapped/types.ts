@@ -95,6 +95,7 @@ export type WrappedStats = {
   hours: number[];
   topWeekday: string;
   topHour: number;
+  /** Products sold by weight count once per line on a receipt. */
   topProducts: { name: string; quantity: number }[];
   uniqueProducts: number;
   /** Empty when too few products have a known category. */

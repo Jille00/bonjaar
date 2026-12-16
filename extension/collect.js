@@ -36,8 +36,8 @@
     // Being told to stop means stop: no retries.
     if (response.status === 403 || response.status === 429) throw new CollectError("blocked");
     if (!response.ok) throw new CollectError("unavailable");
-    const { data } = await response.json();
-    return data ?? {};
+    const { data, errors } = await response.json();
+    return { ...data, failed: Boolean(errors?.length) };
   }
 
   const aliases = (ids, field) => `query Products { ${ids.map((id, i) => `a${i}: ${field(id)}`).join(" ")} }`;
@@ -46,21 +46,22 @@
     Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
   async function listReceipts() {
-    const all = [];
-    for (;;) {
+    const all = new Map();
+    for (let offset = 0; ; offset += PAGE_SIZE) {
       const data = await query(
         `query FetchPosReceipts($offset: Int!, $limit: Int!) {
           posReceiptsPage(pagination: { offset: $offset, limit: $limit }) {
             posReceipts { id dateTime totalAmount { amount } storeAddress { street city postalCode } }
           }
         }`,
-        { offset: all.length, limit: PAGE_SIZE },
+        { offset, limit: PAGE_SIZE },
       );
-      // Without a login the page is null instead of empty.
-      if (!data.posReceiptsPage) throw new CollectError("login");
+      // Without a login the page is null instead of empty. After an error we can't tell why it is.
+      if (!data.posReceiptsPage) throw new CollectError(data.failed || offset > 0 ? "unavailable" : "login");
       const page = data.posReceiptsPage.posReceipts ?? [];
-      all.push(...page);
-      if (page.length < PAGE_SIZE) return all;
+      // A new receipt moves the others along, so one can be on two pages.
+      for (const receipt of page) all.set(receipt.id, receipt);
+      if (page.length < PAGE_SIZE) return [...all.values()];
       await pause(PAUSE_MS);
     }
   }

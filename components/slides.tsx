@@ -37,8 +37,9 @@ const Note = ({ children }: { children: ReactNode }) => (
 );
 
 function HourChart({ hours }: { hours: number[] }) {
-  const from = 7;
-  const shown = hours.slice(from, 23);
+  // Opening hours, or wider for someone who shops outside of them.
+  const from = Math.min(7, hours.findIndex((count) => count > 0));
+  const shown = hours.slice(from, Math.max(22, hours.findLastIndex((count) => count > 0)) + 1);
   const max = Math.max(...shown, 1);
   return (
     <div className="max-w-3xl" role="img" aria-label="Aantal bezoeken per uur van de dag">
@@ -254,8 +255,9 @@ export function buildSlides(stats: WrappedStats, example: boolean): Slide[] {
             </span>
           </h2>
           <Note>
-            Gemiddeld elke {days} dagen. In {stats.busiestMonth.name} kwam je het vaakst:{" "}
-            {times(stats.busiestMonth.visits)}.
+            {stats.visits === 1
+              ? `Dat was in ${stats.busiestMonth.name}.`
+              : `Gemiddeld elke ${days} dagen. In ${stats.busiestMonth.name} kwam je het vaakst: ${times(stats.busiestMonth.visits)}.`}
             {change !== null &&
               change !== 0 &&
               ` Je ging ${times(Math.abs(change))} ${change > 0 ? "vaker" : "minder"} dan in dezelfde periode van ${stats.year - 1}.`}

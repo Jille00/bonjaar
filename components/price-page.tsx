@@ -107,33 +107,38 @@ function PeriodPicker({ label, years, year, onPick }: {
 
 function EveryonesPrices() {
   const [years, setYears] = useState<number[]>([]);
-  const [year, setYear] = useState<number | null>(null);
+  // An object, so that picking the same period again tries again.
+  const [period, setPeriod] = useState<{ year: number | null }>({ year: null });
+  const { year } = period;
   const [data, setData] = useState<SharedPrices>();
   const [problem, setProblem] = useState<string>();
 
+  const pick = (next: number | null) => {
+    setPeriod({ year: next });
+    setData(undefined);
+    setProblem(undefined);
+  };
+
   useEffect(() => {
     let isCurrent = true;
-    loadShared(year).then(
-      (shared) => {
-        if (!isCurrent) return;
+    loadShared(period.year)
+      .then((shared) => isCurrent && setData(shared), (error) => isCurrent && setProblem(message(error)))
+      .finally(() => {
         const latest = new Date().getFullYear();
-        setYears([latest, latest - 1, latest - 2]);
-        setData(shared);
-        setProblem(undefined);
-      },
-      (error) => isCurrent && setProblem(message(error)),
-    );
+        if (isCurrent) setYears([latest, latest - 1, latest - 2]);
+      });
     return () => {
       isCurrent = false;
     };
-  }, [year]);
+  }, [period]);
 
-  if (problem) return <p role="alert" className="text-xl font-bold">{problem}</p>;
-  if (!data) return <Paragraph>De prijzen worden geladen.</Paragraph>;
+  const picker = years.length > 0 && <PeriodPicker label="Alle jaren" years={years} year={year} onPick={pick} />;
+  if (problem) return <>{picker}<p role="alert" className="text-xl font-bold">{problem}</p></>;
+  if (!data) return <>{picker}<Paragraph>De prijzen worden geladen.</Paragraph></>;
   const people = data.people === 1 ? "1 iemand" : `${data.people.toLocaleString("nl-NL")} mensen`;
   return (
     <>
-      <PeriodPicker label="Alle jaren" years={years} year={year} onPick={setYear} />
+      {picker}
       {data.report ? (
         <>
           <PriceReportView

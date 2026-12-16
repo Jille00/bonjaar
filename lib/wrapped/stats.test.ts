@@ -66,6 +66,20 @@ test("compares with the same period of a complete last year only", () => {
   assert.equal(computeStats(payload(receipts, { previous, historyStart: "2025-02-01T12:00:00Z" }))?.visitsChange, null);
 });
 
+test("counts a product sold by weight once per line", () => {
+  const cheese = (quantity: number) => ({ ...milk, id: 4, name: "Kaas", quantity });
+  const products = [cheese(0.1), cheese(0.645), cheese(1.234), milk];
+  const stats = computeStats(payload([receipt("2026-03-02T12:00:00Z", { products })]));
+  assert.deepEqual(stats?.topProducts, [{ name: "Kaas", quantity: 3 }, { name: "Melk", quantity: 2 }]);
+});
+
+test("uses one rule for a complete last year", () => {
+  const extra = { previous: [{ date: "2025-02-01T12:00:00Z", total: 5 }], historyStart: "2025-01-10T12:00:00Z" };
+  const stats = computeStats(payload([receipt("2026-03-01T12:00:00Z")], extra));
+  assert.deepEqual(stats?.comparison?.visits, [1, 1]);
+  assert.equal(stats?.visitsChange, 0);
+});
+
 test("accepts valid payloads and rejects malformed ones", () => {
   assert.equal(isWrappedPayload(samplePayload()), true);
   assert.equal(isWrappedPayload(null), false);

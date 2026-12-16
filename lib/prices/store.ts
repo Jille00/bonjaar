@@ -40,9 +40,17 @@ export async function addPrices(year: number, id: string, before: string[], poin
   return added === 1 ? after : null;
 }
 
+// Counted in the database, so that the list of months per person stays there.
+const COUNT_PEOPLE = `
+local people = 0
+for _, months in ipairs(redis.call("HVALS", KEYS[1])) do
+  if string.find(months, ARGV[1] .. "-", 1, true) then people = people + 1 end
+end
+return people`;
+
 export async function readPrices(year: number | null): Promise<{ people: number; counts: Counts }> {
   const [people, ...years] = await Promise.all([
-    redis<number>("HLEN", SHARED),
+    year ? redis<number>("EVAL", COUNT_PEOPLE, 1, SHARED, year) : redis<number>("HLEN", SHARED),
     ...yearsOf(year).map((y) => redis<string[]>("HGETALL", yearKey(y))),
   ]);
   const counts: Counts = new Map();

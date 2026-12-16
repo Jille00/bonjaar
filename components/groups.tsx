@@ -6,6 +6,7 @@ import { inviteLink, joinGroup } from "@/lib/groups/client";
 import type { GroupBoard } from "@/lib/groups/rules";
 import { pickScores } from "@/lib/leaderboard/rules";
 import type { WrappedStats } from "@/lib/wrapped/types";
+import { isClosed } from "./share-image";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -115,16 +116,15 @@ export function GroupHeader({ group: { code, name }, stats, isMember, onJoined, 
   onJoined: (board: GroupBoard) => void;
   onLeave: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"yes" | "failed">();
   const invite = async () => {
     const url = inviteLink(code);
     const text = `Doe mee met ${name} op Bonjaar. De code is ${code}.`;
     if (window.matchMedia("(pointer: coarse)").matches && navigator.share) {
-      // Rejects when the person closes the share sheet, which needs no message.
-      await navigator.share({ text, url }).catch(() => {});
-      return;
+      const isDone = await navigator.share({ text, url }).then(() => true, isClosed);
+      if (isDone) return;
     }
-    await navigator.clipboard.writeText(`${text} ${url}`).then(() => setCopied(true), () => {});
+    await navigator.clipboard.writeText(`${text} ${url}`).then(() => setCopied("yes"), () => setCopied("failed"));
   };
   return (
     <div className="mt-8 flex flex-col gap-4">
@@ -135,9 +135,10 @@ export function GroupHeader({ group: { code, name }, stats, isMember, onJoined, 
       {isMember ? (
         <p className="flex flex-wrap items-center gap-x-6 gap-y-3 text-lg font-bold">
           <button type="button" onClick={() => void invite()} className="cursor-pointer rounded-full bg-sla px-6 py-3 text-aubergine">
-            {copied ? "Uitnodiging gekopieerd" : "Nodig vrienden uit"}
+            {copied === "yes" ? "Uitnodiging gekopieerd" : "Nodig vrienden uit"}
           </button>
           <button type="button" onClick={onLeave} className="cursor-pointer underline underline-offset-4">Verlaat de groep</button>
+          {copied === "failed" && <span role="alert" className="w-full">Kopiëren lukte niet. Stuur je vrienden de code hierboven.</span>}
         </p>
       ) : stats ? (
         <>
