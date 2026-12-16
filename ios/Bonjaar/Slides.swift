@@ -80,17 +80,17 @@ struct SlideView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             switch slide {
-            case .start: start
-            case .visits: visits
+            case .start: ScrollingIfNeeded { start }
+            case .visits: ScrollingIfNeeded { visits }
             case .moment: moment
-            case .stores: if let found = stats.stores { StoreSlide(stores: found) }
-            case .products: products
-            case .categories: categories
-            case .spent: spent
+            case .stores: if let found = stats.stores { ScrollingIfNeeded { StoreSlide(stores: found) } }
+            case .products: ScrollingIfNeeded { products }
+            case .categories: ScrollingIfNeeded { categories }
+            case .spent: ScrollingIfNeeded { spent }
             case .prices: if let prices = stats.prices { PriceSlide(prices: prices, year: stats.year, isExample: isExample) }
-            case .saved: saved
+            case .saved: ScrollingIfNeeded { saved }
             case .comparison: if let found = stats.comparison { ComparisonSlide(comparison: found, year: stats.year) }
-            case .persona: persona
+            case .persona: ScrollingIfNeeded { persona }
             case .leaderboard: LeaderboardSlide(stats: stats, isExample: isExample)
             case .share: ShareSlide(stats: stats)
             }
@@ -113,6 +113,7 @@ struct SlideView: View {
     }
 
     private var visitsNote: String {
+        if stats.visits == 1 { return "Dat was in \(stats.busiestMonth.name)." }
         var text = "Gemiddeld elke \(Format.decimal(stats.daysBetweenVisits)) dagen. In \(stats.busiestMonth.name) kwam je het vaakst: \(times(stats.busiestMonth.visits))."
         if let change = stats.visitsChange, change != 0 {
             text += " Je ging \(times(abs(change))) \(change > 0 ? "vaker" : "minder") dan in dezelfde periode van \(stats.year - 1)."
@@ -136,7 +137,8 @@ struct SlideView: View {
 
     @ViewBuilder private var products: some View {
         Sign(text: "Dit lag het vaakst op je band", size: 54, width: .condensed, maxLines: 2)
-        TopProducts(products: stats.topProducts)
+        // The rows have a fixed height.
+        TopProducts(products: stats.topProducts).dynamicTypeSize(...DynamicTypeSize.accessibility1)
         let others = stats.uniqueProducts - stats.topProducts.count
         if others > 0 { Note("En nog \(Format.number(others)) andere producten.") }
     }
@@ -172,6 +174,22 @@ struct SlideView: View {
     }
 }
 
+/// For slides that don't fit on the screen with large text.
+private struct ScrollingIfNeeded<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    private var stack: some View {
+        VStack(alignment: .leading, spacing: 24) { content }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            stack
+            ScrollView { stack }
+        }
+    }
+}
+
 private struct StoreSlide: View {
     let stores: WrappedStats.Stores
 
@@ -188,7 +206,7 @@ private struct StoreSlide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             StoreMap(dots: stores.dots)
-            Text("Kaart: © OpenStreetMap-bijdragers, CBS en Kadaster").font(.caption2)
+            Text("Kaart: © OpenStreetMap-bijdragers, CBS en Kadaster").font(.caption2).fixedSize(horizontal: false, vertical: true)
         }
         Sign(
             text: stores.count == 1 ? "Trouw aan één winkel" : "Je kwam in \(stores.count) winkels",
@@ -221,7 +239,8 @@ private struct StoreMap: View {
                     }
                 }
             }
-            .frame(maxHeight: 360)
+            // Grows into the space that the text leaves.
+            .frame(minHeight: 160, idealHeight: 160, maxHeight: 360)
             .accessibilityElement()
             .accessibilityLabel("Kaart van Nederland met \(dots.count) winkels")
     }
@@ -249,31 +268,19 @@ private struct ComparisonSlide: View {
     }
 
     var body: some View {
-        // The second one is for small iPhones.
+        // The second one is for small iPhones, the last one for large text.
         ViewThatFits(in: .vertical) {
             content(headlineSize: 52, spacing: 20)
             content(headlineSize: 36, spacing: 10)
+            ScrollView { content(headlineSize: 36, spacing: 10, labelsOnTop: true) }
         }
     }
 
-    private func content(headlineSize: CGFloat, spacing: CGFloat) -> some View {
+    private func content(headlineSize: CGFloat, spacing: CGFloat, labelsOnTop: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: spacing) {
             Sign(text: headline, size: headlineSize, width: .condensed)
-            Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: spacing * 0.4) {
-                GridRow {
-                    Color.clear.frame(width: 1, height: 1)
-                    Text(String(year - 1))
-                    Text(String(year))
-                }
-                .font(.title3.weight(.black))
-                ForEach(rows.filter { $0.pair != nil }, id: \.label) { row in
-                    GridRow {
-                        Text(row.label).frame(maxWidth: .infinity, alignment: .leading)
-                        Text(row.format(row.pair?[0] ?? 0))
-                        Text(row.format(row.pair?[1] ?? 0)).bold()
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+            Group {
+                if labelsOnTop { tallTable } else { table(spacing: spacing * 0.4) }
             }
             .monospacedDigit()
             .padding(.horizontal, 18)
@@ -284,6 +291,48 @@ private struct ComparisonSlide: View {
             habits("Niet meer gekocht", comparison.stopped)
             Text("Allebei tot en met \(Format.day(comparison.until)).").font(.subheadline.weight(.medium))
         }
+    }
+
+    private func table(spacing: CGFloat) -> some View {
+        Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: spacing) {
+            GridRow {
+                Color.clear.frame(width: 1, height: 1)
+                Text(String(year - 1))
+                Text(String(year))
+            }
+            .font(.title3.weight(.black))
+            ForEach(rows.filter { $0.pair != nil }, id: \.label) { row in
+                GridRow {
+                    Text(row.label).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(row.format(row.pair?[0] ?? 0))
+                    Text(row.format(row.pair?[1] ?? 0)).bold()
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// With large text there is no room for the labels next to the numbers.
+    private var tallTable: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            halves(String(year - 1), String(year), weight: .black).font(.title3.weight(.black))
+            ForEach(rows.filter { $0.pair != nil }, id: \.label) { row in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.label).fixedSize(horizontal: false, vertical: true)
+                    halves(row.format(row.pair?[0] ?? 0), row.format(row.pair?[1] ?? 0))
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func halves(_ before: String, _ after: String, weight: Font.Weight = .bold) -> some View {
+        HStack(spacing: 14) {
+            Text(before).frame(maxWidth: .infinity, alignment: .leading)
+            Text(after).fontWeight(weight).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.4)
     }
 
     @ViewBuilder private func habits(_ label: String, _ names: [String]?) -> some View {
@@ -304,11 +353,12 @@ private struct PriceSlide: View {
     @State private var isOpen = false
 
     var body: some View {
-        // The other ones are for small iPhones.
+        // The other ones are for small iPhones, the last one for large text.
         ViewThatFits(in: .vertical) {
             content(headlineSize: 46, spacing: 24)
             content(headlineSize: 32, spacing: 12)
             content(headlineSize: 28, spacing: 10, showsNote: false)
+            ScrollView { content(headlineSize: 28, spacing: 10) }
         }
         .sheet(isPresented: $isOpen) { PricesView(year: year, isExample: isExample) }
     }
@@ -351,10 +401,12 @@ private struct PriceTag: View {
 
 private struct HourChart: View {
     let hours: [Int]
-    private let first = 7
 
     var body: some View {
-        let shown = Array(hours[first..<23])
+        // Opening hours, or wider for someone who shops outside of them.
+        let first = min(7, hours.firstIndex { $0 > 0 } ?? 7)
+        let last = max(22, hours.lastIndex { $0 > 0 } ?? 22)
+        let shown = Array(hours[first...last])
         let most = max(shown.max() ?? 1, 1)
         HStack(alignment: .bottom, spacing: 4) {
             ForEach(Array(shown.enumerated()), id: \.offset) { index, count in
@@ -399,7 +451,8 @@ private struct TopProducts: View {
                     }
                     Text("\(Format.number(Int(product.quantity)))×")
                         .font(.title3.weight(.black))
-                        .frame(width: 56, alignment: .trailing)
+                        .fixedSize()
+                        .frame(minWidth: 56, alignment: .trailing)
                 }
                 .frame(height: 52)
                 .accessibilityElement(children: .combine)

@@ -112,7 +112,7 @@ export default function PrivacyPage() {
         <Part title="Misbruik voorkomen">
           <p>
             Voor de ranglijst, de groepen en het delen van prijzen gebruiken we een onherkenbaar gemaakte versie van je
-            IP-adres om te tellen hoe vaak iemand iets stuurt. Die verdwijnt binnen een dag, behalve als je een
+            IP-adres om te tellen hoe vaak iemand iets opvraagt of stuurt. Die verdwijnt binnen een dag, behalve als je een
             naam meldt. Dan bewaren we hem bij die melding, zodat iedereen één keer telt. Kies je een
             andere naam nadat je naam is gemeld, dan bewaren we de oude naam met de meldingen, zodat die niet
             zomaar terugkomt. Haal je jezelf eraf, dan verdwijnt ook die. De gegevens van de

@@ -93,6 +93,7 @@ struct PricesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var source = Source.mine
     @State private var mine: PriceReport?
+    @State private var isCalculated = false
     @State private var products: [ProductHistory] = []
     @State private var shared: SharedPrices?
     @State private var problem: String?
@@ -157,6 +158,8 @@ struct PricesView: View {
                 report: mine, subject: "Je vaste boodschappen", label: "Jouw mandje", products: products, isOwn: true
             )
             .id(year)
+        } else if !isCalculated {
+            Note("Je prijzen worden vergeleken.")
         } else {
             Note("Je kocht in deze periode te weinig producten vaker om prijzen te vergelijken. We hebben er minstens vijf nodig, met drie maanden ertussen.")
         }
@@ -194,11 +197,15 @@ struct PricesView: View {
 
     private func load() async {
         if source == .mine {
+            // Takes a moment with many receipts, so that the screen can show up first.
+            await Task.yield()
             mine = isExample ? model.examplePrices() : model.prices(for: year)
             products = isExample ? model.exampleProducts() : model.products(for: year)
+            isCalculated = true
             return
         }
         problem = nil
+        shared = nil
         do {
             let loaded = try await PricePool.shared.load(year: year)
             if !Task.isCancelled { shared = loaded }

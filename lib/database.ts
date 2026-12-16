@@ -69,3 +69,17 @@ export async function withinLimit(name: string, visitor: string, limit: number, 
 }
 
 export const mayWrite = (visitor: string) => withinLimit("uur", visitor, 30);
+/** For reading and for leaving, which should still work for someone who can't write for a while. */
+export const mayRead = (visitor: string) => withinLimit("lezen", visitor, 600);
+
+/**
+ * Keeps a name for one person while it's being saved, so that two people can't take it at the same
+ * moment. Check after this whether someone already has it.
+ */
+export async function claimName(list: string, name: string, id: string) {
+  const key = `naam:${list}:${name.toLowerCase()}`;
+  return (
+    (await redis<string | null>("SET", key, id, "NX", "EX", 10)) !== null ||
+    (await redis<string | null>("GET", key)) === id
+  );
+}

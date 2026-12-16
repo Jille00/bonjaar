@@ -1,4 +1,4 @@
-import { idOf, mayWrite, visitorOf } from "@/lib/database";
+import { claimName, idOf, mayRead, mayWrite, visitorOf } from "@/lib/database";
 import { cleanName, cleanScores, cleanYear, isKey, isNameTaken, rank, reportsFor } from "@/lib/leaderboard/rules";
 import { readYear, removeEverywhere, updateEntry } from "@/lib/leaderboard/store";
 import { fail, guarded } from "@/lib/respond";
@@ -11,6 +11,7 @@ export const GET = guarded(async (request) => {
   const params = new URL(request.url).searchParams;
   const year = cleanYear(params.get("year") ?? defaultYear());
   if (year === null) return fail("invalid", 400);
+  if (!(await mayRead(visitorOf(request)))) return fail("busy", 429);
   return Response.json(rank(await readYear(year), year, params.get("id") ?? undefined), {
     headers: { "cache-control": "no-store" },
   });
@@ -27,6 +28,7 @@ export const POST = guarded(async (request) => {
   if (!(await mayWrite(visitorOf(request)))) return fail("busy", 429);
 
   const id = idOf(body.key);
+  if (!(await claimName(`ranglijst:${year}`, name, id))) return fail("taken", 409);
   const entries = await readYear(year);
   if (isNameTaken(entries, name, id)) return fail("taken", 409);
   const entry = await updateEntry(year, id, (current) => ({ name, scores, ...reportsFor(current, name) }));
@@ -38,6 +40,7 @@ export const POST = guarded(async (request) => {
 export const DELETE = guarded(async (request) => {
   const body = await request.json().catch(() => null);
   if (!isKey(body?.key)) return fail("invalid", 400);
+  if (!(await mayRead(visitorOf(request)))) return fail("busy", 429);
   await removeEverywhere(idOf(body.key), new Date().getUTCFullYear());
   return Response.json({ removed: true });
 });

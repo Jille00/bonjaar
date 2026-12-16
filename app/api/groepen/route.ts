@@ -1,4 +1,4 @@
-import { idOf, mayWrite, visitorOf, withinLimit } from "@/lib/database";
+import { claimName, idOf, mayRead, mayWrite, visitorOf, withinLimit } from "@/lib/database";
 import {
   cleanCode, cleanGroupName, cleanYears, isNameInUse, MAX_MEMBERS, rankGroup, type Group,
 } from "@/lib/groups/rules";
@@ -16,6 +16,7 @@ export const GET = guarded(async (request) => {
   const params = new URL(request.url).searchParams;
   const year = cleanYear(params.get("year"));
   if (year === null) return fail("invalid", 400);
+  if (!(await mayRead(visitorOf(request)))) return fail("busy", 429);
   const code = cleanCode(params.get("code"));
   const group = code && (await readGroup(code));
   if (!group) return fail("group", 404);
@@ -41,11 +42,12 @@ export const POST = guarded(async (request) => {
 
   const code = groupName ? await createGroup(groupName) : cleanCode(body.code);
   if (!code) return fail("group", 404);
+  const id = memberId(body.key, code);
+  const isNameFree = await claimName(`groep:${code}`, name, id);
   const group: Group | null = groupName ? { name: groupName, members: new Map() } : await readGroup(code);
   if (!group) return fail("group", 404);
-  const id = memberId(body.key, code);
   if (!group.members.has(id) && group.members.size >= MAX_MEMBERS) return fail("full", 409);
-  if (isNameInUse(group, name, id)) return fail("taken", 409);
+  if (!isNameFree || isNameInUse(group, name, id)) return fail("taken", 409);
 
   const member = await updateMember(code, id, (current) => ({
     name,
@@ -74,6 +76,7 @@ export const DELETE = guarded(async (request) => {
   const body = await request.json().catch(() => null);
   const code = cleanCode(body?.code);
   if (!code || !isKey(body?.key)) return fail("invalid", 400);
+  if (!(await mayRead(visitorOf(request)))) return fail("busy", 429);
   await removeMember(code, memberId(body.key, code));
   return Response.json({ removed: true });
 });

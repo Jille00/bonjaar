@@ -52,6 +52,9 @@ async function paint(canvas: HTMLCanvasElement, draw: (write: Write) => void) {
   write("Bonjaar", HEIGHT - 138, 80, "#fdfdff");
 }
 
+/** Closing the share sheet also counts as an error, but needs no message. */
+export const isClosed = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
+
 /** An image for a phone screen that people can save or share, with text and a button next to it. */
 export function ShareImage({ draw, label, fileName, children }: {
   /** Keep this function the same between renders, because a new one draws the image again. */
@@ -73,9 +76,8 @@ export function ShareImage({ draw, label, fileName, children }: {
       const file = new File([blob], fileName, { type: "image/png" });
       const touch = window.matchMedia("(pointer: coarse)").matches;
       if (touch && navigator.canShare?.({ files: [file] })) {
-        // Rejects when the person closes the share sheet, which needs no message.
-        await navigator.share({ files: [file] }).catch(() => {});
-        return;
+        const isDone = await navigator.share({ files: [file] }).then(() => true, isClosed);
+        if (isDone) return;
       }
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");

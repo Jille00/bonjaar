@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const FAILURES = {
   login: "Je bent niet ingelogd op ah.nl. Log daar in en probeer het opnieuw.",
   blocked: "ah.nl laat ons even niet door. Probeer het over een uur opnieuw.",
-  unavailable: "Je bonnen konden niet worden geladen. Ververs ah.nl en probeer het opnieuw.",
+  unavailable: "Je bonnen konden niet worden geladen. Controleer of je bent ingelogd op ah.nl, ververs de pagina en probeer het opnieuw.",
   closed: "Het ah.nl-tabblad is gesloten of ververst. Begin opnieuw en laat het open staan.",
 };
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { WrappedStats } from "@/lib/wrapped/types";
 import { Grocery } from "./groceries";
 import { buildSlides, type Slide } from "./slides";
@@ -33,12 +33,18 @@ export function Story({ stats, example = false }: { stats: WrappedStats; example
   );
   const [{ index, back }, setPosition] = useState({ index: 0, back: false });
 
+  const backButton = useRef<HTMLButtonElement>(null);
+  const nextButton = useRef<HTMLButtonElement>(null);
+
   const go = useCallback(
-    (target: number) =>
-      setPosition((current) => {
-        const next = Math.min(Math.max(target, 0), slides.length - 1);
-        return next === current.index ? current : { index: next, back: next < current.index };
-      }),
+    (target: number) => {
+      const last = slides.length - 1;
+      const next = Math.min(Math.max(target, 0), last);
+      // These buttons disappear at the ends, and the keyboard focus would be lost with them.
+      if (next === last && document.activeElement === nextButton.current) backButton.current?.focus();
+      if (next === 0 && document.activeElement === backButton.current) nextButton.current?.focus();
+      setPosition((current) => (next === current.index ? current : { index: next, back: next < current.index }));
+    },
     [slides.length],
   );
 
@@ -80,7 +86,7 @@ export function Story({ stats, example = false }: { stats: WrappedStats; example
         {slide.content}
       </section>
 
-      <nav aria-label="Onderdelen" className="belt relative h-32 shrink-0 overflow-hidden sm:h-36">
+      <nav aria-label="Onderdelen" className="belt relative h-32 shrink-0 overflow-clip sm:h-36">
         <div
           className="belt-track absolute bottom-0 left-[6vw] flex h-full items-end"
           style={{ transform: `translateX(calc(${-index} * var(--spacing-belt)))` }}
@@ -89,6 +95,8 @@ export function Story({ stats, example = false }: { stats: WrappedStats; example
             <button
               key={item.id}
               type="button"
+              // Most of these are out of sight. The arrow keys and the buttons on the right do the same.
+              tabIndex={i === index ? 0 : -1}
               onClick={() => go(i)}
               aria-label={item.label}
               aria-current={i === index ? "step" : undefined}
@@ -100,6 +108,7 @@ export function Story({ stats, example = false }: { stats: WrappedStats; example
         </div>
         <div className="absolute inset-y-0 right-0 flex items-center gap-2 bg-[#201a22] px-[max(1rem,3vw)] text-aubergine">
           <button
+            ref={backButton}
             type="button"
             onClick={() => go(index - 1)}
             disabled={index === 0}
@@ -108,6 +117,7 @@ export function Story({ stats, example = false }: { stats: WrappedStats; example
             Terug
           </button>
           <button
+            ref={nextButton}
             type="button"
             onClick={() => go(index + 1)}
             disabled={index === slides.length - 1}

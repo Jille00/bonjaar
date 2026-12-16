@@ -6,12 +6,14 @@ import { fail, guarded } from "@/lib/respond";
 
 /** New people per internet connection per day. One person can't pose as a crowd this way. */
 const NEW_PEOPLE_PER_DAY = 2;
+const TRIES = 3;
 
 /** What happened to the prices that people shared, in one year or in all of them. */
 export const GET = guarded(async (request) => {
-  const asked = new URL(request.url).searchParams.get("year");
-  const year = asked === null ? null : cleanYear(asked);
-  if (asked !== null && year === null) return fail("invalid", 400);
+  const { search } = new URL(request.url);
+  const year = search === "" ? null : cleanYear(search.replace("?year=", ""));
+  // Every other address would get around the cache and read the database again.
+  if (search !== (year === null ? "" : `?year=${year}`)) return fail("invalid", 400);
   const { people, counts } = await readPrices(year);
   return Response.json({ people, report: reportShared(counts) } satisfies SharedPrices, {
     // The same for everyone and slow to change, so the database is read at most once an hour.
@@ -29,10 +31,16 @@ export const POST = guarded(async (request) => {
   if (!(await mayWrite(visitor))) return fail("busy", 429);
 
   const id = idOf(body.key);
-  const before = await sharedMonths(id);
-  const fresh = points.filter(({ month }) => !before.includes(month));
-  if (fresh.length === 0) return Response.json({ months: before });
-  if (before.length === 0 && !(await withinLimit("prijzen", visitor, NEW_PEOPLE_PER_DAY, 24))) return fail("crowd", 429);
-  const months = await addPrices(year, id, before, fresh);
-  return months ? Response.json({ months }) : fail("busy", 429);
+  let isKnown = false;
+  for (let i = 0; i < TRIES; i++) {
+    const before = await sharedMonths(id);
+    const fresh = points.filter(({ month }) => !before.includes(month));
+    if (fresh.length === 0) return Response.json({ months: before });
+    isKnown ||= before.length > 0 || (await withinLimit("prijzen", visitor, NEW_PEOPLE_PER_DAY, 24));
+    if (!isKnown) return fail("crowd", 429);
+    const months = await addPrices(year, id, before, fresh);
+    // Otherwise the same person shared something in the meantime, so look again at what is new.
+    if (months) return Response.json({ months });
+  }
+  return fail("unavailable", 503);
 });

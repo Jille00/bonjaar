@@ -11,10 +11,15 @@ const KEEP_S = 400 * 86_400;
 const newCode = () =>
   Array.from({ length: CODE_LENGTH }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
 
+// Runs as one step, so that a group can't stay behind without an end date.
+const CREATE = `
+if redis.call("HSETNX", KEYS[1], ARGV[1], ARGV[2]) == 0 then return 0 end
+return redis.call("EXPIRE", KEYS[1], ARGV[3])`;
+
 export async function createGroup(name: string): Promise<string> {
   for (;;) {
     const code = newCode();
-    if ((await redis<number>("HSETNX", groupKey(code), NAME, name)) === 1) return code;
+    if ((await redis<number>("EVAL", CREATE, 1, groupKey(code), NAME, name, KEEP_S)) === 1) return code;
   }
 }
 
