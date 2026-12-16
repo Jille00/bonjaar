@@ -38,13 +38,16 @@ export function PriceChart({ months, official, label }: {
   const x = (i: number) => (i / last) * 100;
   const y = (value: number) => ((top - value) / (top - bottom)) * 100;
   const shown = active ?? last;
-  const shownOfficial = officialPrice.get(months[shown].month);
+  // CBS publishes a month only after it ends, so the newest months fall back to the last known figure.
+  const officialMonth = months.slice(0, shown + 1).findLast(({ month }) => officialPrice.has(month))?.month;
+  const officialText = officialMonth ? euro(officialPrice.get(officialMonth)!) : "nog niet bekend";
+  const officialNote = officialMonth && officialMonth !== months[shown].month ? ` (${monthName(officialMonth)})` : "";
   const pointsOf = (prices: (number | undefined)[]) =>
     prices
       .flatMap((price, i) => (price === undefined ? [] : [`${(x(i) / 100) * WIDTH},${(y(price) / 100) * HEIGHT}`]))
       .join(" ");
   const spoken = `${monthName(months[shown].month)}: ${label} ${euro(values[shown])}${
-    shownOfficial ? `, CBS ${euro(shownOfficial)}` : ""}`;
+    official ? `, CBS ${officialText}${officialNote}` : ""}`;
   const labelEvery = Math.ceil(months.length / 6);
 
   const onPointer = (event: PointerEvent<HTMLDivElement>) => {
@@ -74,7 +77,10 @@ export function PriceChart({ months, official, label }: {
           {official && (
             <li className="flex items-center gap-2">
               <span className="w-6 border-t-3 border-dotted border-melk" aria-hidden="true" />
-              CBS <strong>{shownOfficial ? euro(shownOfficial) : "nog niet bekend"}</strong>
+              <span>
+                CBS <strong>{officialText}</strong>
+                {officialNote}
+              </span>
             </li>
           )}
         </ul>

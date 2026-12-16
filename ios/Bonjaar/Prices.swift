@@ -464,7 +464,11 @@ private struct PriceChart: View {
                 Text("Wat een mandje van € 100 kost").font(.headline)
                 Text(Format.month(shown.month))
                 legend(label, shown.index, dash: [])
-                if !official.isEmpty { legend("CBS", official.first { $0.month == shown.month }?.index, dash: [0.1, 6]) }
+                if !official.isEmpty {
+                    // CBS publishes a month only after it ends, so the newest months fall back to the last known figure.
+                    let known = official.last { $0.month <= shown.month }
+                    legend("CBS", known?.index, month: known?.month == shown.month ? nil : known?.month, dash: [0.1, 6])
+                }
             }
             .monospacedDigit()
             Chart {
@@ -510,13 +514,14 @@ private struct PriceChart: View {
 }
 
 private extension PriceChart {
-    func legend(_ name: String, _ index: Double?, dash: [CGFloat]) -> some View {
+    /// The month is only named when it differs from the one above the legend.
+    func legend(_ name: String, _ index: Double?, month: String? = nil, dash: [CGFloat]) -> some View {
         HStack(spacing: 8) {
             Path { $0.move(to: CGPoint(x: 2, y: 2)); $0.addLine(to: CGPoint(x: 24, y: 2)) }
                 .stroke(dash.isEmpty ? Color.vla : Color.melk, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: dash))
                 .frame(width: 26, height: 4)
                 .accessibilityHidden(true)
-            Text("\(name) \(Text(index.map { Format.euro($0 * 100) } ?? "nog niet bekend").bold())")
+            Text("\(name) \(Text(index.map { Format.euro($0 * 100) } ?? "nog niet bekend").bold())\(month.map { " (\(Format.month($0)))" } ?? "")")
         }
     }
 }
