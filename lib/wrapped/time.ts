@@ -18,6 +18,8 @@ export function dutchTime(iso: string) {
   return {
     year: parts.year,
     month: parts.month - 1,
+    /** Such as 301 for 1 March. Unlike dayOfYear, the same in leap years. */
+    monthDay: parts.month * 100 + parts.day,
     hour: parts.hour,
     /** Monday is 0. */
     weekday: (new Date(day).getUTCDay() + 6) % 7,

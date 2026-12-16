@@ -1,6 +1,6 @@
 import { idOf, mayWrite, visitorOf } from "@/lib/database";
-import { cleanName, cleanScores, cleanYear, isKey, isNameTaken, rank } from "@/lib/leaderboard/rules";
-import { readYear, removeEverywhere, saveEntry } from "@/lib/leaderboard/store";
+import { cleanName, cleanScores, cleanYear, isKey, isNameTaken, rank, reportsFor } from "@/lib/leaderboard/rules";
+import { readYear, removeEverywhere, updateEntry } from "@/lib/leaderboard/store";
 import { fail, guarded } from "@/lib/respond";
 
 /** In January people still look back at the year that just ended. */
@@ -29,9 +29,8 @@ export const POST = guarded(async (request) => {
   const id = idOf(body.key);
   const entries = await readYear(year);
   if (isNameTaken(entries, name, id)) return fail("taken", 409);
-  const current = entries.get(id);
-  const entry = { name, scores, reporters: current?.name === name ? current.reporters : [] };
-  await saveEntry(year, id, entry);
+  const entry = await updateEntry(year, id, (current) => ({ name, scores, ...reportsFor(current, name) }));
+  if (!entry) return fail("unavailable", 503);
   return Response.json({ id, ...rank(entries.set(id, entry), year, id) });
 });
 

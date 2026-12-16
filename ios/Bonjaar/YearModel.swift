@@ -20,7 +20,7 @@ enum CollectEvent {
     case batch([SavedReceipt])
     case stores([String: SavedReceipt.Store])
     case failed(CollectProblem)
-    case done
+    case done(missing: Int)
 }
 
 @MainActor
@@ -46,6 +46,7 @@ final class YearModel {
     var savedIds: [String] { archive.receipts.map(\.id) }
     var isComplete: Bool { archive.isComplete }
     var updatedAt: Date? { archive.updatedAt }
+    var missing: Int { archive.missing }
 
     init() { refreshYears() }
 
@@ -128,9 +129,9 @@ final class YearModel {
             do { try archive.addStores(stores) } catch { finish(with: .storage) }
         case .failed(let problem):
             finish(with: problem)
-        case .done:
+        case .done(let missing):
             do {
-                try archive.finish()
+                try archive.finish(missing: missing)
                 added = added ?? 0
                 finish(with: archive.receipts.isEmpty ? .empty : nil)
             } catch {

@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { redis } from "../database.ts";
+import { redis, updateField } from "../database.ts";
 import { CODE_LENGTH, CODE_LETTERS, type Group, type Member } from "./rules.ts";
 
 // One Redis hash per group: the name of the group, and a field per member.
@@ -28,13 +28,18 @@ export async function readGroup(code: string): Promise<Group | null> {
   return group.name ? group : null;
 }
 
-export async function saveMember(code: string, id: string, member: Member) {
-  await redis("HSET", groupKey(code), id, JSON.stringify(member));
-  await redis("EXPIRE", groupKey(code), KEEP_S);
+/** Returns null when nothing changed, for example because the group is gone. */
+export async function updateMember(code: string, id: string, change: (current: Member | null) => Member | null) {
+  const member = await updateField(groupKey(code), id, change, NAME);
+  if (member) await redis("EXPIRE", groupKey(code), KEEP_S);
+  return member;
 }
 
+// Runs as one step, so that nobody can join a group while it's being deleted.
+const REMOVE = `
+redis.call("HDEL", KEYS[1], ARGV[1])
+if redis.call("HLEN", KEYS[1]) <= 1 then redis.call("DEL", KEYS[1]) end
+return 1`;
+
 /** The last one to leave takes the group along. */
-export async function removeMember(code: string, id: string) {
-  await redis("HDEL", groupKey(code), id);
-  if ((await redis<number>("HLEN", groupKey(code))) <= 1) await redis("DEL", groupKey(code));
-}
+export const removeMember = (code: string, id: string) => redis<number>("EVAL", REMOVE, 1, groupKey(code), id);

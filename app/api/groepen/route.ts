@@ -2,8 +2,8 @@ import { idOf, mayWrite, visitorOf, withinLimit } from "@/lib/database";
 import {
   cleanCode, cleanGroupName, cleanYears, isNameInUse, MAX_MEMBERS, rankGroup, type Group,
 } from "@/lib/groups/rules";
-import { createGroup, readGroup, removeMember, saveMember } from "@/lib/groups/store";
-import { cleanName, cleanYear, isKey } from "@/lib/leaderboard/rules";
+import { createGroup, readGroup, removeMember, updateMember } from "@/lib/groups/store";
+import { cleanName, cleanYear, isId, isKey, reportsFor, withReport } from "@/lib/leaderboard/rules";
 import { fail, guarded } from "@/lib/respond";
 
 const NEW_GROUPS_PER_DAY = 10;
@@ -44,16 +44,16 @@ export const POST = guarded(async (request) => {
   const group: Group | null = groupName ? { name: groupName, members: new Map() } : await readGroup(code);
   if (!group) return fail("group", 404);
   const id = memberId(body.key, code);
-  const current = group.members.get(id);
-  if (!current && group.members.size >= MAX_MEMBERS) return fail("full", 409);
+  if (!group.members.has(id) && group.members.size >= MAX_MEMBERS) return fail("full", 409);
   if (isNameInUse(group, name, id)) return fail("taken", 409);
 
-  const member = {
+  const member = await updateMember(code, id, (current) => ({
     name,
     years: { ...current?.years, ...years },
-    reporters: current?.name === name ? current.reporters : [],
-  };
-  await saveMember(code, id, member);
+    ...reportsFor(current, name),
+  }));
+  // The last member can leave in the meantime, and then the group is gone.
+  if (!member) return fail("group", 404);
   group.members.set(id, member);
   return Response.json({ id, ...rankGroup(code, group, year, id) });
 });
@@ -62,13 +62,10 @@ export const POST = guarded(async (request) => {
 export const PATCH = guarded(async (request) => {
   const body = await request.json().catch(() => null);
   const code = cleanCode(body?.code);
-  if (!code || typeof body.id !== "string") return fail("invalid", 400);
+  if (!code || !isId(body.id)) return fail("invalid", 400);
   const visitor = visitorOf(request);
   if (!(await mayWrite(visitor))) return fail("busy", 429);
-  const member = (await readGroup(code))?.members.get(body.id);
-  if (member && !member.reporters.includes(visitor)) {
-    await saveMember(code, body.id, { ...member, reporters: [...member.reporters, visitor] });
-  }
+  await updateMember(code, body.id, (current) => withReport(current, visitor));
   return Response.json({ reported: true });
 });
 

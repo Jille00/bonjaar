@@ -1,4 +1,4 @@
-import { redis } from "../database.ts";
+import { redis, updateField } from "../database.ts";
 import type { Entry } from "./rules.ts";
 
 // One Redis hash per year, reached over HTTP. Every view reads the whole year, which is fine up to
@@ -12,8 +12,8 @@ export async function readYear(year: number): Promise<Map<string, Entry>> {
   return entries;
 }
 
-export const saveEntry = (year: number, id: string, entry: Entry) =>
-  redis("HSET", yearKey(year), id, JSON.stringify(entry));
+export const updateEntry = (year: number, id: string, change: (current: Entry | null) => Entry | null) =>
+  updateField(yearKey(year), id, change);
 
 export async function removeEverywhere(id: string, lastYear: number) {
   const years = Array.from({ length: lastYear - 2014 }, (_, i) => 2015 + i);

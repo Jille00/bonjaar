@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 
 /** One command to Upstash Redis, over HTTP. */
 export async function redis<Result>(...command: (string | number)[]): Promise<Result> {
@@ -13,6 +13,35 @@ export async function redis<Result>(...command: (string | number)[]): Promise<Re
   return (await response.json()).result;
 }
 
+// Runs as one step, so it never brings back something that was deleted in the meantime.
+const SWAP = `
+if ARGV[4] ~= "" and redis.call("HEXISTS", KEYS[1], ARGV[4]) == 0 then return -1 end
+if (redis.call("HGET", KEYS[1], ARGV[1]) or "") ~= ARGV[2] then return 0 end
+redis.call("HSET", KEYS[1], ARGV[1], ARGV[3])
+return 1`;
+const TRIES = 5;
+
+/**
+ * Changes one JSON field of a hash. `change` gets the latest value and can run again when someone else
+ * was faster. Returns null when `change` does, or when the hash doesn't have the `required` field.
+ */
+export async function updateField<Value>(
+  key: string,
+  field: string,
+  change: (current: Value | null) => Value | null,
+  required = "",
+): Promise<Value | null> {
+  for (let i = 0; i < TRIES; i++) {
+    const before = await redis<string | null>("HGET", key, field);
+    const value = change(before === null ? null : JSON.parse(before));
+    if (value === null) return null;
+    const swapped = await redis<number>("EVAL", SWAP, 1, key, field, before ?? "", JSON.stringify(value), required);
+    if (swapped === 1) return value;
+    if (swapped === -1) return null;
+  }
+  throw new Error("The database stayed busy");
+}
+
 export const idOf = (key: string) =>
   createHash("sha256").update(key.toLowerCase()).digest("hex").slice(0, 20);
 
@@ -23,14 +52,20 @@ export const visitorOf = (request: Request) =>
     .digest("hex")
     .slice(0, 20);
 
-const HOUR_S = 3600;
+const HOUR_MS = 3_600_000;
 
-/** Counts an action of one visitor, and says if it still fits within the limit. */
+// Keeps the time of every action, so the limit holds for any period and not per day on the clock.
+const COUNT = `
+redis.call("ZREMRANGEBYSCORE", KEYS[1], "-inf", ARGV[1] - ARGV[2])
+if redis.call("ZCARD", KEYS[1]) >= tonumber(ARGV[3]) then return 0 end
+redis.call("ZADD", KEYS[1], ARGV[1], ARGV[4])
+redis.call("PEXPIRE", KEYS[1], ARGV[2])
+return 1`;
+
+/** Counts an action of one visitor, if it still fits within the limit for the past hours. */
 export async function withinLimit(name: string, visitor: string, limit: number, hours = 1) {
-  const key = `limiet:${name}:${visitor}:${Math.floor(Date.now() / 1000 / HOUR_S / hours)}`;
-  const count = await redis<number>("INCR", key);
-  if (count === 1) await redis("EXPIRE", key, HOUR_S * hours);
-  return count <= limit;
+  const key = `limiet:${name}:${visitor}`;
+  return (await redis<number>("EVAL", COUNT, 1, key, Date.now(), hours * HOUR_MS, limit, randomUUID())) === 1;
 }
 
 export const mayWrite = (visitor: string) => withinLimit("uur", visitor, 30);

@@ -46,3 +46,15 @@ test("shows only totals for receipts from the older extension, and nothing for a
   assert.equal(compareYears(payload(now, before, { historyStart: "2025-03-01T12:00:00Z" })), null);
   assert.equal(compareYears(payload(now, [])), null);
 });
+
+test("compares the same dates around a leap year", () => {
+  const compare = (year: number, dates: string[], before: string[]) => compareYears(payload(
+    dates.map((date) => receipt(`${year}-${date}`, 10)),
+    before.map((date) => receipt(`${year - 1}-${date}`, 10)),
+    { year, historyStart: "2020-01-01T12:00:00Z" },
+  ))?.visits;
+  assert.deepEqual(compare(2025, ["03-01", "12-31"], ["03-01", "12-31"]), [2, 2]);
+  assert.deepEqual(compare(2025, ["03-01"], ["02-29", "03-01", "03-02"]), [2, 1]);
+  assert.deepEqual(compare(2024, ["03-01"], ["03-01", "03-02"]), [1, 1]);
+  assert.deepEqual(compare(2024, ["02-29"], ["02-28", "03-01"]), [1, 1]);
+});

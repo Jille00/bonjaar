@@ -22,7 +22,7 @@ export function Story({ stats, example = false }: { stats: WrappedStats; example
                 ? "Dit is een voorbeeld met verzonnen boodschappen."
                 : "Alles ligt klaar op de band."}
               {stats.missing > 0 &&
-                ` ${stats.missing} ${stats.missing === 1 ? "bon kon" : "bonnen konden"} niet worden geladen en ${stats.missing === 1 ? "telt" : "tellen"} niet mee.`}
+                ` ${stats.missing} ${stats.missing === 1 ? "bon kon" : "bonnen konden"} niet helemaal worden geladen, dus niet alles telt mee.`}
             </p>
           </>
         ),

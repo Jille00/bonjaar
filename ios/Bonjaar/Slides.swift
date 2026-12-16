@@ -107,8 +107,8 @@ struct SlideView: View {
         Note(isExample ? "Dit is een voorbeeld met verzonnen boodschappen." : "Alles ligt klaar op de band.")
         if stats.missing > 0 {
             Note(stats.missing == 1
-                ? "1 bon kon niet worden geladen en telt niet mee."
-                : "\(stats.missing) bonnen konden niet worden geladen en tellen niet mee.")
+                ? "1 bon kon niet helemaal worden geladen, dus niet alles telt mee."
+                : "\(stats.missing) bonnen konden niet helemaal worden geladen, dus niet alles telt mee.")
         }
     }
 

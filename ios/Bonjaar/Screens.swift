@@ -4,6 +4,18 @@ struct StartView: View {
     @Environment(YearModel.self) private var model
 
     var body: some View {
+        GeometryReader { screen in
+            // Large text doesn't fit on one screen.
+            ScrollView {
+                content.frame(minHeight: screen.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .foregroundStyle(Color.aubergine)
+        .background(Color.vla)
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 18) {
             Sign(text: "Bonjaar", size: 24, width: .expanded)
             Spacer(minLength: 0)
@@ -26,8 +38,6 @@ struct StartView: View {
             .frame(maxWidth: .infinity)
         }
         .padding(24)
-        .foregroundStyle(Color.aubergine)
-        .background(Color.vla)
     }
 }
 
@@ -85,6 +95,9 @@ struct YearsView: View {
                     if let problem = model.problem { ProblemNote(problem: problem) }
                     if !model.isComplete {
                         Text("Nog niet al je bonnen zijn opgehaald. Wat er is, kun je al bekijken.")
+                            .font(.body.weight(.medium))
+                    } else if model.missing > 0 {
+                        Text("\(model.missing == 1 ? "1 bon kon" : "\(Format.number(model.missing)) bonnen konden") niet worden geladen. Haal nieuwe bonnen op om het opnieuw te proberen.")
                             .font(.body.weight(.medium))
                     }
                 }
