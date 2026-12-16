@@ -49,4 +49,10 @@ Don't tick authentication information: the browser adds the session itself, and 
 
 Then confirm the three statements on selling, unrelated use and creditworthiness. All three are true for this version.
 
-**Privacy policy URL:** `https://your-address/privacy`
+**Privacy policy URL:** `https://bonjaar.vercel.app/privacy`
+
+## Test instructions tab
+
+> The extension needs an Albert Heijn (ah.nl) customer account with in-store receipts, so we cannot provide a test login. A full example of the result, with made-up data, is at https://bonjaar.vercel.app/voorbeeld.
+>
+> With an account: log in on https://www.ah.nl, click the Bonjaar icon, accept the consent screen and click "Maak mijn jaar". The extension reads the receipts and opens https://bonjaar.vercel.app/jaar with the result.
