@@ -5,6 +5,7 @@ A year in review for Albert Heijn receipts. Not affiliated with Albert Heijn.
 - `app/`, `components/`: the site. `/voorbeeld` shows made-up data, `/jaar` shows the visitor's own.
 - `lib/wrapped/`: receipt types, statistics and sample data.
 - `extension/`: the Chrome extension that collects receipts. See its README.
+- `ios/`: the iPhone app. See its README.
 - `launch/`: Chrome Web Store texts and images.
 
 ```bash

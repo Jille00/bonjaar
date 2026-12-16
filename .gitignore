@@ -41,3 +41,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# xcode, generated from ios/project.yml
+/ios/*.xcodeproj
+/ios/Bonjaar/Info.plist
+/ios/Bonjaar/Generated
+/ios/build

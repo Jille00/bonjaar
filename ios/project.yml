@@ -1,0 +1,34 @@
+name: Bonjaar
+options:
+  bundleIdPrefix: com.jillevdt
+  preGenCommand: node ../scripts/build-ios.mjs
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  Bonjaar:
+    type: application
+    platform: iOS
+    sources:
+      - Bonjaar
+      # The same collection script as the Chrome extension.
+      - path: ../extension/collect.js
+        buildPhase: resources
+    info:
+      path: Bonjaar/Info.plist
+      properties:
+        CFBundleDisplayName: Bonjaar
+        CFBundleDevelopmentRegion: nl
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSPhotoLibraryAddUsageDescription: Bonjaar bewaart je deelafbeelding in je foto's als je daarvoor kiest.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.jillevdt.bonjaar
+        DEVELOPMENT_TEAM: UY72VCT5P3
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
