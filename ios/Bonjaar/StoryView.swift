@@ -15,7 +15,7 @@ struct StoryView: View {
             HStack {
                 Sign(text: "Bonjaar", size: 22, width: .expanded)
                 Spacer()
-                Button(isExample ? "Maak die van jou" : "Sluiten") { model.restart() }
+                Button(isExample ? "Maak die van jou" : "Alle jaren") { model.goHome() }
                     .font(.headline)
                     .frame(minHeight: 44)
             }

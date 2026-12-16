@@ -1,4 +1,4 @@
-import type { Receipt, WrappedPayload } from "./types.ts";
+import type { Receipt, Store, WrappedPayload } from "./types.ts";
 
 const SHELF: [name: string, price: number, weight: number, category: string][] = [
   ["Bananen", 1.39, 30, "Groente, aardappelen en fruit"],
@@ -19,6 +19,25 @@ const SHELF: [name: string, price: number, weight: number, category: string][] =
   ["Diepvriespizza", 3.69, 5, "Diepvries"],
 ];
 
+/** Prices from July onwards, for the products that changed. */
+const NEW_PRICES: Record<string, number> = {
+  "Filterkoffie": 8.29,
+  "Pure chocolade": 2.79,
+  "Griekse yoghurt": 2.49,
+  "Scharreleieren": 2.89,
+};
+
+const STORES: [street: string, city: string, postalCode: string, weight: number][] = [
+  ["Händelstraat", "Utrecht", "3533GH", 62],
+  ["Hammarskjöldhof", "Utrecht", "3527HE", 18],
+  ["Grote Houtstraat", "Haarlem", "2011SZ", 8],
+  ["Stevensbloem", "Leiden", "2331JA", 4],
+  ["Grote Krocht", "Zandvoort", "2042LT", 3],
+  ["Dierenriemstraat", "Groningen", "9742AK", 2],
+  ["Plein 1992", "Maastricht", "6221JP", 2],
+  ["Waalderstraat", "Den Burg", "1791EC", 1],
+];
+
 /** Small seeded generator, so the example is the same on every visit. */
 function seeded(seed: number) {
   return () => {
@@ -27,18 +46,24 @@ function seeded(seed: number) {
   };
 }
 
-function pickProduct(random: () => number) {
-  let ticket = random() * SHELF.reduce((total, item) => total + item[2], 0);
-  return Math.max(0, SHELF.findIndex((item) => (ticket -= item[2]) < 0));
+function pick(weights: number[], random: () => number) {
+  let ticket = random() * weights.reduce((total, weight) => total + weight, 0);
+  return Math.max(0, weights.findIndex((weight) => (ticket -= weight) < 0));
 }
 
-function makeReceipt(day: number, year: number, random: () => number): Receipt {
+function pickStore(random: () => number): Store {
+  const [street, city, postalCode] = STORES[pick(STORES.map((store) => store[3]), random)];
+  return { street, city, postalCode };
+}
+
+function makeReceipt(day: number, year: number, random: () => number, store: Store): Receipt {
   const weekend = [0, 6].includes(new Date(Date.UTC(year, 0, day)).getUTCDay());
   const hour = weekend ? 10 + Math.floor(random() * 5) : random() < 0.6 ? 16 : 11 + Math.floor(random() * 8);
   const products = new Map<number, Receipt["products"][number]>();
   for (let i = 0; i < 4 + Math.floor(random() * (weekend ? 14 : 7)); i++) {
-    const index = pickProduct(random);
-    const [name, price, , category] = SHELF[index];
+    const index = pick(SHELF.map((item) => item[2]), random);
+    const [name, oldPrice, , category] = SHELF[index];
+    const price = day > 181 ? (NEW_PRICES[name] ?? oldPrice) : oldPrice;
     const line = products.get(index) ?? { id: index + 1, name, quantity: 0, amount: 0, category };
     line.quantity += 1;
     line.amount += price;
@@ -50,6 +75,7 @@ function makeReceipt(day: number, year: number, random: () => number): Receipt {
     date: new Date(Date.UTC(year, 0, day, hour, Math.floor(random() * 60))).toISOString(),
     total: gross - discount,
     discount,
+    store,
     products: [...products.values()],
   };
 }
@@ -57,10 +83,11 @@ function makeReceipt(day: number, year: number, random: () => number): Receipt {
 export function samplePayload(): WrappedPayload {
   const year = 2026;
   const random = seeded(2026);
+  const storeRandom = seeded(7);
   const receipts: Receipt[] = [];
   const previous: WrappedPayload["previous"] = [];
   for (let day = 1; day <= 348; day++) {
-    if (random() < 0.41) receipts.push(makeReceipt(day, year, random));
+    if (random() < 0.41) receipts.push(makeReceipt(day, year, random, pickStore(storeRandom)));
     if (random() < 0.36) previous.push({ date: new Date(Date.UTC(year - 1, 0, day, 12)).toISOString(), total: 25 });
   }
   return { version: 1, year, missing: 0, historyStart: `${year - 2}-03-01T12:00:00.000Z`, previous, receipts };

@@ -10,6 +10,8 @@
   const PRODUCT_BATCH = 20;
   /** Looking up every product of a heavy shopper adds minutes and hardly changes the result. */
   const MAX_PRODUCTS = 400;
+  /** The app saves after every batch, so an interrupted import can continue later. */
+  const RECEIPT_BATCH = 40;
   const PAUSE_MS = 200;
 
   class CollectError extends Error {
@@ -49,7 +51,7 @@
       const data = await query(
         `query FetchPosReceipts($offset: Int!, $limit: Int!) {
           posReceiptsPage(pagination: { offset: $offset, limit: $limit }) {
-            posReceipts { id dateTime totalAmount { amount } }
+            posReceipts { id dateTime totalAmount { amount } storeAddress { street city postalCode } }
           }
         }`,
         { offset: all.length, limit: PAGE_SIZE },
@@ -63,7 +65,13 @@
     }
   }
 
-  async function readReceipt({ id, dateTime, totalAmount }) {
+  const storeOf = ({ storeAddress: store }) =>
+    store?.postalCode
+      ? { street: store.street ?? "", city: store.city ?? "", postalCode: store.postalCode }
+      : null;
+
+  async function readReceipt(item) {
+    const { id, dateTime, totalAmount } = item;
     const { posReceiptDetails: details } = await query(
       `query FetchReceipt($id: String!) {
         posReceiptDetails(id: $id) {
@@ -78,6 +86,7 @@
       date: dateTime,
       total: totalAmount?.amount ?? 0,
       discount: Math.abs(details.discountTotal?.amount ?? 0),
+      store: storeOf(item),
       products: (details.products ?? []).map((product) => ({
         id: Number(product.id) || 0,
         name: product.name ?? "",
@@ -88,11 +97,23 @@
     };
   }
 
-  /** Replaces till names like "AH BIO BROC" with the webshop name, and adds the category. */
-  async function nameProducts(receipts, onBatch) {
+  /** A few gaps are fine and shown to the visitor. Many mean that something broke. */
+  const tooManyMissing = (missing, total) => missing > 5 && missing > total * 0.1;
+
+  const readOrSkip = (item) =>
+    readReceipt(item).catch((error) => {
+      if (error.code === "blocked" || error.code === "login") throw error;
+      return null;
+    });
+
+  /**
+   * Replaces till names like "AH BIO BROC" with the webshop name, and adds the category.
+   * Products that were looked up before are taken from `known`.
+   */
+  async function nameProducts(receipts, onBatch, known = new Map()) {
     const counts = new Map();
     for (const { id, quantity } of receipts.flatMap((r) => r.products)) {
-      if (id > 0) counts.set(id, (counts.get(id) ?? 0) + quantity);
+      if (id > 0 && !known.has(id)) counts.set(id, (counts.get(id) ?? 0) + quantity);
     }
     const tillIds = [...counts].sort((a, b) => b[1] - a[1]).slice(0, MAX_PRODUCTS).map(([id]) => id);
 
@@ -103,7 +124,6 @@
       await pause(PAUSE_MS);
     }
 
-    const known = new Map();
     const batches = chunks([...webshopIds], PRODUCT_BATCH);
     for (const [done, batch] of batches.entries()) {
       const data = await query(aliases(batch, ([, id]) => `product(id: ${id}) { title category }`));
@@ -130,14 +150,10 @@
     let missing = 0;
 
     for (const [i, item] of wanted.entries()) {
-      const receipt = await readReceipt(item).catch((error) => {
-        if (error.code === "blocked" || error.code === "login") throw error;
-        return null;
-      });
+      const receipt = await readOrSkip(item);
       if (receipt) receipts.push(receipt);
       else missing += 1;
-      // A few gaps are fine and shown to the visitor. Many mean that something broke.
-      if (missing > 5 && missing > wanted.length * 0.1) throw new CollectError("unavailable");
+      if (tooManyMissing(missing, wanted.length)) throw new CollectError("unavailable");
       onProgress(((i + 1) / wanted.length) * 0.9);
       await pause(PAUSE_MS);
     }
@@ -159,11 +175,53 @@
     };
   }
 
+  /** For the iPhone app: every receipt that it doesn't have yet, newest first, in batches. */
+  async function collectNew(savedIds, onProgress, onBatch, onStores) {
+    const saved = new Set(savedIds);
+    const list = await listReceipts();
+    // Receipts that were saved before the app knew about stores get theirs from the list.
+    onStores(Object.fromEntries(list.filter((r) => saved.has(r.id) && storeOf(r)).map((r) => [r.id, storeOf(r)])));
+    const wanted = list
+      .filter((r) => !saved.has(r.id))
+      .sort((a, b) => Date.parse(b.dateTime) - Date.parse(a.dateTime));
+    const known = new Map();
+    let missing = 0;
+    let done = 0;
+
+    for (const items of chunks(wanted, RECEIPT_BATCH)) {
+      const batch = [];
+      for (const item of items) {
+        const receipt = await readOrSkip(item);
+        if (receipt) batch.push({ id: item.id, ...receipt });
+        else missing += 1;
+        if (tooManyMissing(missing, wanted.length)) throw new CollectError("unavailable");
+        done += 1;
+        onProgress(done / wanted.length);
+        await pause(PAUSE_MS);
+      }
+      await nameProducts(batch, () => {}, known).catch((error) => {
+        console.warn("Bonjaar: productnamen ophalen mislukt", error);
+      });
+      onBatch(batch);
+    }
+    return { missing };
+  }
+
   const send = (message) => chrome.runtime.sendMessage(message);
+  const onProgress = (progress) => send({ type: "progress", progress });
 
   chrome.storage.local
-    .get("year")
-    .then(({ year }) => collect(year, (progress) => send({ type: "progress", progress })))
+    .get(["year", "savedIds"])
+    .then(({ year, savedIds }) =>
+      savedIds
+        ? collectNew(
+            savedIds,
+            onProgress,
+            (receipts) => send({ type: "batch", receipts }),
+            (stores) => send({ type: "stores", stores }),
+          )
+        : collect(year, onProgress),
+    )
     .then((payload) => send({ type: "done", payload }))
     .catch((error) => send({ type: "failed", code: error.code ?? "unavailable" }))
     .finally(() => {

@@ -27,7 +27,7 @@ export function Story({ stats, example = false }: { stats: WrappedStats; example
           </>
         ),
       },
-      ...buildSlides(stats),
+      ...buildSlides(stats, example),
     ],
     [stats, example],
   );
@@ -44,6 +44,7 @@ export function Story({ stats, example = false }: { stats: WrappedStats; example
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement) return;
       if (event.key === "ArrowRight") go(index + 1);
       if (event.key === "ArrowLeft") go(index - 1);
     };
@@ -52,7 +53,7 @@ export function Story({ stats, example = false }: { stats: WrappedStats; example
   }, [go, index]);
 
   const onTap = (event: MouseEvent<HTMLElement>) => {
-    if ((event.target as HTMLElement).closest("a, button")) return;
+    if ((event.target as HTMLElement).closest("a, button, form")) return;
     go(event.clientX < window.innerWidth * 0.3 ? index - 1 : index + 1);
   };
 

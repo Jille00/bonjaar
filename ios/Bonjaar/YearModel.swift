@@ -2,77 +2,118 @@ import Foundation
 import Observation
 
 enum CollectProblem: String {
-    case login, blocked, unavailable, empty
+    case login, blocked, unavailable, storage, empty
 
     var message: String {
         switch self {
-        case .login: "Je bent niet meer ingelogd bij Albert Heijn. Begin opnieuw en log weer in."
+        case .login: "Je bent niet meer ingelogd bij Albert Heijn. Probeer het opnieuw en log weer in."
         case .blocked: "Albert Heijn laat ons even niet door. Probeer het over een uur opnieuw."
-        case .unavailable: "Je bonnen konden niet worden geladen. Controleer je internet en probeer het opnieuw."
-        case .empty: "Geen bonnen gevonden voor dit jaar. Alleen aankopen waarbij je je Bonuskaart scande tellen mee."
-        }
-    }
-}
-
-@MainActor
-@Observable
-final class YearModel {
-    enum Stage {
-        case start(CollectProblem?)
-        case shop
-        case story(WrappedStats, isExample: Bool)
-    }
-
-    private(set) var stage: Stage = .start(nil)
-    /// Nil until the visitor is logged in and the receipts are being read.
-    private(set) var progress: Double?
-
-    var year: Int
-    let years: [Int]
-
-    private let engine = StatsEngine()
-
-    init() {
-        let now = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: .now)
-        let current = now.year!
-        years = [current, current - 1]
-        // Until December, the last complete year makes the better story.
-        year = now.month == 12 ? current : current - 1
-    }
-
-    func openShop() {
-        progress = nil
-        stage = .shop
-    }
-
-    func restart() { stage = .start(nil) }
-
-    func openExample() {
-        if let stats = engine.example() { stage = .story(stats, isExample: true) }
-    }
-
-    func report(_ event: CollectEvent) {
-        guard case .shop = stage else { return }
-        switch event {
-        case .progress(let value): progress = value
-        case .failed(let problem): stage = .start(problem)
-        case .done(let payload):
-            do {
-                if let stats = try engine.stats(for: payload) {
-                    stage = .story(stats, isExample: false)
-                } else {
-                    stage = .start(.empty)
-                }
-            } catch {
-                stage = .start(.unavailable)
-            }
+        case .unavailable: "Niet alles kon worden geladen. Controleer je internet en probeer het opnieuw."
+        case .storage: "Je bonnen konden niet worden bewaard. Maak ruimte vrij op je telefoon en probeer het opnieuw."
+        case .empty: "Geen bonnen gevonden. Alleen aankopen waarbij je je Bonuskaart scande tellen mee."
         }
     }
 }
 
 enum CollectEvent {
     case progress(Double)
+    case batch([SavedReceipt])
+    case stores([String: SavedReceipt.Store])
     case failed(CollectProblem)
-    /// The payload as JSON, in the shape of lib/wrapped/types.ts.
-    case done(String)
+    case done
+}
+
+@MainActor
+@Observable
+final class YearModel {
+    enum Stage {
+        case home
+        case shop
+        case story(WrappedStats, isExample: Bool)
+    }
+
+    private(set) var stage: Stage = .home
+    private(set) var years: [YearSummary] = []
+    private(set) var problem: CollectProblem?
+    /// Nil until the visitor is logged in and the receipts are being read.
+    private(set) var progress: Double?
+    /// How many receipts the last import added, to confirm that it worked.
+    private(set) var added: Int?
+
+    private let archive = ReceiptArchive()
+    private let engine = StatsEngine()
+
+    var savedIds: [String] { archive.receipts.map(\.id) }
+    var isComplete: Bool { archive.isComplete }
+    var updatedAt: Date? { archive.updatedAt }
+
+    init() { refreshYears() }
+
+    private func refreshYears() {
+        years = archive.receipts.isEmpty ? [] : (try? engine.years(in: archive.receipts)) ?? []
+    }
+
+    func openShop() {
+        progress = nil
+        problem = nil
+        added = nil
+        stage = .shop
+    }
+
+    func goHome() { stage = .home }
+
+    func open(_ year: YearSummary) {
+        if let stats = try? engine.stats(for: year.year, in: archive.receipts) {
+            stage = .story(stats, isExample: false)
+        }
+    }
+
+    func openExample() {
+        if let stats = engine.example() { stage = .story(stats, isExample: true) }
+    }
+
+    func clear() {
+        do {
+            try archive.clear()
+            problem = nil
+        } catch {
+            problem = .storage
+        }
+        added = nil
+        refreshYears()
+    }
+
+    func report(_ event: CollectEvent) {
+        guard case .shop = stage else { return }
+        switch event {
+        case .progress(let value):
+            progress = value
+        case .batch(let receipts):
+            do {
+                try archive.add(receipts)
+                added = (added ?? 0) + receipts.count
+            } catch {
+                finish(with: .storage)
+            }
+        case .stores(let stores):
+            do { try archive.addStores(stores) } catch { finish(with: .storage) }
+        case .failed(let problem):
+            finish(with: problem)
+        case .done:
+            do {
+                try archive.finish()
+                added = added ?? 0
+                finish(with: archive.receipts.isEmpty ? .empty : nil)
+            } catch {
+                finish(with: .storage)
+            }
+        }
+    }
+
+    /// Also after a problem: whatever was saved before it can already be viewed.
+    private func finish(with problem: CollectProblem?) {
+        self.problem = problem
+        refreshYears()
+        stage = .home
+    }
 }

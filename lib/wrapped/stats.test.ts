@@ -70,3 +70,37 @@ test("accepts valid payloads and rejects malformed ones", () => {
   assert.equal(isWrappedPayload(null), false);
   assert.equal(isWrappedPayload({ ...samplePayload(), receipts: [{ date: "x" }] }), false);
 });
+
+test("counts stores and puts the known ones on the map", () => {
+  const utrecht = { street: "HÄNDELSTRAAT", city: "UTRECHT", postalCode: "3533 gh" };
+  const closed = { street: "Oude Plein", city: "Utrecht", postalCode: "0000XX" };
+  const stores = computeStats(payload([
+    receipt("2026-03-02T12:00:00Z", { store: utrecht }),
+    receipt("2026-03-03T12:00:00Z", { store: { ...utrecht, postalCode: "3533GH" } }),
+    receipt("2026-03-04T12:00:00Z", { store: closed }),
+    receipt("2026-03-05T12:00:00Z"),
+  ]))?.stores;
+  assert.equal(stores?.count, 2);
+  assert.deepEqual(stores?.favorite, { street: "Händelstraat", city: "Utrecht", visits: 2 });
+  assert.deepEqual(stores?.dots.map((dot) => dot.visits), [2]);
+  assert.equal(stores?.offMap, 1);
+  assert.equal(computeStats(payload([receipt("2026-03-02T12:00:00Z")]))?.stores, null);
+});
+
+test("compares prices and leaves out products sold by weight", () => {
+  const months = [1, 3, 5, 7];
+  const line = (id: number, amount: number) => ({ id, name: `P${id}`, quantity: 1, amount, category: null });
+  const receipts = months.map((month, i) => receipt(`2026-0${month}-10T12:00:00Z`, {
+    products: [
+      line(1, i < 2 ? 1 : 1.5), line(2, i < 2 ? 2 : 1), line(3, 1), line(4, 1), line(5, 1),
+      line(6, 3 + i * 0.37),
+    ],
+  }));
+  const prices = computeStats(payload(receipts))?.prices;
+  assert.equal(prices?.products, 5);
+  assert.deepEqual(prices?.up, { name: "P1", from: 1, to: 1.5 });
+  assert.deepEqual(prices?.down, { name: "P2", from: 2, to: 1 });
+  // From 6 to 5.50 for the same basket.
+  assert.ok(Math.abs((prices?.change ?? 0) + 0.5 / 6) < 1e-9);
+  assert.equal(computeStats(payload(receipts.slice(0, 2)))?.prices, null);
+});

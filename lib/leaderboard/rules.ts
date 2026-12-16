@@ -1,0 +1,96 @@
+import type { WrappedStats } from "../wrapped/types.ts";
+
+/** Amounts of money are left out on purpose: they are private, and spending more is no achievement. */
+export const BOARDS = ["visits", "stores", "savedShare", "uniqueProducts"] as const;
+export type Board = (typeof BOARDS)[number];
+export type Scores = Record<Board, number>;
+
+/** What the database keeps. The id is a hash of the secret key that only the owner has. */
+export type Entry = { name: string; scores: Scores; reporters: string[] };
+export type Row = { id: string; name: string; rank: number; score: number };
+export type Leaderboard = {
+  year: number;
+  people: number;
+  boards: Record<Board, Row[]>;
+  /** Rank on each board of the person who asked, if they take part. */
+  mine: Partial<Record<Board, number>> | null;
+};
+
+const SHOWN = 100;
+/** After this many reports a name disappears until its owner picks another one. */
+const REPORTS_TO_HIDE = 3;
+
+// The app and the browser calculate the scores themselves, so this only stops impossible ones.
+const LIMITS: Record<Board, number> = { visits: 1500, stores: 1000, savedShare: 0.8, uniqueProducts: 10_000 };
+
+const BLOCKED = [
+  "kanker", "tering", "tyfus", "hoer", "kut", "neuk", "nazi", "hitler", "nikker", "nigger", "flikker",
+  "mongool", "fuck", "cunt", "porn", "rape", "verkracht", "albertheijn", "bonjaar",
+];
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+export const pickScores = (stats: WrappedStats): Scores => ({
+  visits: stats.visits,
+  stores: stats.stores?.count ?? 0,
+  savedShare: stats.savedShare,
+  uniqueProducts: stats.uniqueProducts,
+});
+
+/** Returns the cleaned name, or null when it can't be used. */
+export function cleanName(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const name = v.normalize("NFKC").trim().replace(/\s+/g, " ");
+  if (!/^[\p{L}\p{M}\p{N} .'_-]{2,20}$/u.test(name) || !/\p{L}/u.test(name)) return null;
+  const letters = name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/0/g, "o").replace(/1/g, "i").replace(/3/g, "e").replace(/4/g, "a")
+    .replace(/[^a-z]/g, "");
+  return BLOCKED.some((word) => letters.includes(word)) ? null : name;
+}
+
+export function cleanScores(v: unknown): Scores | null {
+  if (!isObject(v)) return null;
+  const scores = {} as Scores;
+  for (const board of BOARDS) {
+    const score = v[board];
+    if (typeof score !== "number" || !(score >= 0 && score <= LIMITS[board])) return null;
+    if (board !== "savedShare" && !Number.isInteger(score)) return null;
+    // Rounded, because nobody needs to know the exact share.
+    scores[board] = board === "savedShare" ? Math.round(score * 1000) / 1000 : score;
+  }
+  return scores.visits >= 1 && scores.stores <= scores.visits ? scores : null;
+}
+
+export function cleanYear(v: unknown, now = new Date()): number | null {
+  const year = Number(v);
+  return Number.isInteger(year) && year >= 2015 && year <= now.getUTCFullYear() ? year : null;
+}
+
+export const isKey = (v: unknown): v is string =>
+  typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+
+const isHidden = (entry: Entry) => entry.reporters.length >= REPORTS_TO_HIDE;
+
+export const isNameTaken = (entries: Map<string, Entry>, name: string, id: string) =>
+  [...entries].some(([other, entry]) => other !== id && entry.name.toLowerCase() === name.toLowerCase());
+
+export function rank(entries: Map<string, Entry>, year: number, id?: string): Leaderboard {
+  const visible = [...entries].filter(([, entry]) => !isHidden(entry));
+  const mine: Leaderboard["mine"] = id && entries.has(id) ? {} : null;
+  const boards = {} as Leaderboard["boards"];
+  for (const board of BOARDS) {
+    const rows: Row[] = visible
+      .filter(([, entry]) => entry.scores[board] > 0)
+      .map(([rowId, entry]) => ({ id: rowId, name: entry.name, rank: 0, score: entry.scores[board] }))
+      .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, "nl"));
+    // Equal scores share a place.
+    rows.forEach((row, i) => {
+      row.rank = i > 0 && rows[i - 1].score === row.score ? rows[i - 1].rank : i + 1;
+      if (mine && row.id === id) mine[board] = row.rank;
+    });
+    boards[board] = rows.slice(0, SHOWN);
+  }
+  return { year, people: visible.length, boards, mine };
+}

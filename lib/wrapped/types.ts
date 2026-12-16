@@ -16,8 +16,12 @@ export type Receipt = {
   date: string;
   total: number;
   discount: number;
+  /** Missing on receipts from older versions of the extension and the app. */
+  store?: Store | null;
   products: ReceiptProduct[];
 };
+
+export type Store = { street: string; city: string; postalCode: string };
 
 export type ReceiptProduct = {
   id: number;
@@ -26,6 +30,8 @@ export type ReceiptProduct = {
   amount: number;
   category: string | null;
 };
+
+export type PriceChange = { name: string; from: number; to: number };
 
 export type Persona = { name: string; reason: string };
 
@@ -50,5 +56,22 @@ export type WrappedStats = {
   biggestReceipt: { total: number; date: string };
   saved: number;
   savedShare: number;
+  /** Null when the receipts don't say where they are from. */
+  stores: {
+    count: number;
+    favorite: { street: string; city: string; visits: number };
+    /** Positions on the map of netherlands.ts, most visited first. */
+    dots: { x: number; y: number; visits: number }[];
+    /** Stores without a known position, such as ones that have closed. */
+    offMap: number;
+  } | null;
+  /** How prices on the receipts changed during the year. Null with too little to compare. */
+  prices: {
+    /** For the same basket, so products bought more often weigh more. */
+    change: number;
+    products: number;
+    up: PriceChange | null;
+    down: PriceChange | null;
+  } | null;
   persona: Persona;
 };

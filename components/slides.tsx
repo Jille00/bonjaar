@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { euro, percent, shortDate, wholeEuro } from "@/lib/wrapped/format";
-import type { WrappedStats } from "@/lib/wrapped/types";
+import { MAP_HEIGHT, MAP_OUTLINE, MAP_WIDTH } from "@/lib/wrapped/netherlands";
+import type { PriceChange, WrappedStats } from "@/lib/wrapped/types";
 import type { GroceryKind } from "./groceries";
+import { JoinSlide } from "./leaderboard";
 import { ShareCard } from "./share-card";
 
 export type Slide = { id: string; label: string; grocery: GroceryKind; color: string; content: ReactNode };
@@ -120,7 +122,69 @@ function ReceiptPaper({ stats }: { stats: WrappedStats }) {
   );
 }
 
-export function buildSlides(stats: WrappedStats): Slide[] {
+type Stores = NonNullable<WrappedStats["stores"]>;
+
+function StoreMap({ stores }: { stores: Stores }) {
+  const most = stores.dots[0]?.visits ?? 1;
+  return (
+    <figure>
+      <svg
+        viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
+        role="img"
+        aria-label={`Kaart van Nederland met ${stores.dots.length} winkels`}
+        className="h-[min(44dvh,30rem)] w-auto max-w-full sm:h-[min(64dvh,40rem)]"
+      >
+        <path d={MAP_OUTLINE} className="fill-spinazie stroke-sla" strokeWidth={0.6} strokeLinejoin="round" />
+        {/* The favorite comes first in the list and is drawn last, on top of its neighbours. */}
+        {stores.dots
+          .map(({ x, y, visits }, i) => (
+            <circle
+              key={`${x} ${y}`}
+              cx={x}
+              cy={y}
+              r={3 + 5 * Math.sqrt(visits / most)}
+              strokeWidth={1}
+              className={`stroke-aubergine ${i === 0 ? "fill-vla" : "fill-kauwgom"}`}
+            />
+          ))
+          .reverse()}
+      </svg>
+      <figcaption className="text-sm">Kaart: © OpenStreetMap-bijdragers, CBS en Kadaster</figcaption>
+    </figure>
+  );
+}
+
+const favoriteNote = ({ count, favorite, offMap }: Stores) =>
+  [
+    `${count === 1 ? "Je ging altijd naar" : "Je vaste stek:"} ${favorite.street} in ${favorite.city}${count === 1 ? "" : `, ${times(favorite.visits)}`}.`,
+    offMap === 1 && "1 winkel staat niet op de kaart.",
+    offMap > 1 && `${offMap} winkels staan niet op de kaart.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** Two price tags from the shelf: the old price struck through, the new one big. */
+function PriceTag({ label, change }: { label: string; change: PriceChange }) {
+  return (
+    <div className="flex w-full max-w-sm flex-col gap-1 bg-vla px-5 py-4 text-aubergine">
+      <span className="font-bold">{label}</span>
+      <span className="text-xl leading-tight font-medium">{change.name}</span>
+      <span className="mt-1 flex items-baseline gap-3">
+        <s className="text-lg">{euro(change.from)}</s>
+        <span className="sign text-4xl">{euro(change.to)}</span>
+      </span>
+    </div>
+  );
+}
+
+function priceHeadline(change: number) {
+  const size = Math.abs(change * 100);
+  if (size < 0.1) return "Je vaste boodschappen bleven even duur";
+  const shown = size.toLocaleString("nl-NL", { maximumFractionDigits: 1 });
+  return `Je vaste boodschappen werden ${shown}% ${change > 0 ? "duurder" : "goedkoper"}`;
+}
+
+export function buildSlides(stats: WrappedStats, example: boolean): Slide[] {
   const days = stats.daysBetweenVisits.toLocaleString("nl-NL", { maximumFractionDigits: 1 });
   const others = stats.uniqueProducts - stats.topProducts.length;
   const change = stats.visitsChange;
@@ -163,6 +227,23 @@ export function buildSlides(stats: WrappedStats): Slide[] {
         </>
       ),
     },
+    stats.stores !== null && {
+      id: "stores",
+      label: "Je winkels",
+      grocery: "bottle",
+      color: "bg-bosbes text-melk",
+      content: (
+        <div className="flex flex-col gap-4 sm:flex-row-reverse sm:items-center sm:justify-end sm:gap-16">
+          <StoreMap stores={stats.stores} />
+          <div className="flex max-w-lg flex-col gap-4 sm:gap-8">
+            <Headline>
+              {stats.stores.count === 1 ? "Trouw aan één winkel" : `Je kwam in ${stats.stores.count} winkels`}
+            </Headline>
+            <Note>{favoriteNote(stats.stores)}</Note>
+          </div>
+        </div>
+      ),
+    },
     stats.topProducts.length >= 3 && {
       id: "products",
       label: "Meest gekocht",
@@ -203,6 +284,25 @@ export function buildSlides(stats: WrappedStats): Slide[] {
         </>
       ),
     },
+    stats.prices !== null && {
+      id: "prices",
+      label: "Prijzen",
+      grocery: "can",
+      color: "bg-radijs text-melk",
+      content: (
+        <>
+          <Headline>{priceHeadline(stats.prices.change)}</Headline>
+          <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">
+            {stats.prices.up && <PriceTag label="Grootste stijger" change={stats.prices.up} />}
+            {stats.prices.down && <PriceTag label="Grootste daler" change={stats.prices.down} />}
+          </div>
+          <Note>
+            We vergeleken de eerste en laatste prijs van {stats.prices.products} producten die je vaker kocht.
+            Bonuskorting telt niet mee.
+          </Note>
+        </>
+      ),
+    },
     stats.saved > 0 && {
       id: "saved",
       label: "Bespaard",
@@ -231,6 +331,13 @@ export function buildSlides(stats: WrappedStats): Slide[] {
           <Note>{stats.persona.reason}</Note>
         </>
       ),
+    },
+    {
+      id: "leaderboard",
+      label: "Ranglijst",
+      grocery: "carrot",
+      color: "bg-sla text-aubergine",
+      content: <JoinSlide stats={stats} example={example} />,
     },
     {
       id: "share",

@@ -5,7 +5,7 @@ import { CONTACT_EMAIL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy | Bonjaar",
-  description: "Wat de Bonjaar-extensie en deze site met je kassabonnen doen.",
+  description: "Wat Bonjaar met je kassabonnen doet, op deze site, in de extensie en in de iPhone-app.",
 };
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -26,14 +26,15 @@ export default function PrivacyPage() {
       <article className="mt-16 max-w-2xl text-lg leading-relaxed">
         <h1 className="sign text-[clamp(2.6rem,8vw,5.5rem)]">Privacy</h1>
         <p className="mt-8">
-          Bonjaar maakt een jaaroverzicht van je kassabonnen. Dat gebeurt in je eigen browser. Wij
-          krijgen je bonnen niet te zien.
+          Bonjaar maakt een jaaroverzicht van je kassabonnen. Dat gebeurt in je eigen browser of op je
+          eigen telefoon. Wij krijgen je bonnen niet te zien. Alleen als je zelf meedoet aan de
+          ranglijst, krijgen we je gekozen naam en vier scores.
         </p>
 
         <Part title="Wat de extensie leest">
           <p>
             Pas als je akkoord gaat en op ‘Maak mijn jaar’ klikt, leest de extensie je kassabonnen op
-            ah.nl: de datum en tijd, het totaalbedrag, de korting en de producten met aantal en
+            ah.nl: de datum en tijd, het adres van de winkel, het totaalbedrag, de korting en de producten met aantal en
             bedrag. Daarna zoekt ze bij ah.nl de naam en categorie van die producten op.
           </p>
           <p>
@@ -51,6 +52,37 @@ export default function PrivacyPage() {
           <p>
             Alleen het gekozen jaar en je akkoord blijven in de extensie staan, tot je haar verwijdert.
             De deelafbeelding wordt op je eigen apparaat gemaakt. Jij bepaalt of je die deelt.
+          </p>
+        </Part>
+
+        <Part title="De iPhone-app">
+          <p>
+            In de app log je in op de echte pagina van Albert Heijn. De app leest daarna dezelfde
+            gegevens als de extensie, maar dan van al je kassabonnen. Je wachtwoord bewaren we niet en je
+            login verdwijnt zodra dat scherm sluit.
+          </p>
+          <p>
+            Je bonnen staan versleuteld op je telefoon en komen niet in je reservekopie. Ze worden niet
+            naar ons of naar anderen gestuurd. Met ‘Wis alle bonnen’ of door de app te verwijderen zijn
+            ze weg.
+          </p>
+        </Part>
+
+        <Part title="De ranglijst">
+          <p>
+            Meedoen is een keuze. Doe je mee, dan bewaren we de naam die je kiest en per jaar vier
+            scores: hoe vaak je aan de kassa stond, in hoeveel winkels, je kortingspercentage en het
+            aantal verschillende producten. Iedereen kan die zien. Je bedragen, je winkels en je
+            producten sturen we niet mee.
+          </p>
+          <p>
+            Je staat erop tot je op ‘Haal mij eraf’ klikt. Dan wissen we je naam en scores van alle
+            jaren. De sleutel daarvoor staat alleen in je browser of app. Ben je die kwijt, mail ons dan.
+          </p>
+          <p>
+            Om misbruik te beperken, gebruiken we een onherkenbaar gemaakte versie van je IP-adres. Die
+            verdwijnt na een uur, behalve als je een naam meldt. Dan bewaren we hem bij die melding,
+            zodat iedereen één keer telt. De gegevens staan bij Upstash, onze databaseleverancier.
           </p>
         </Part>
 

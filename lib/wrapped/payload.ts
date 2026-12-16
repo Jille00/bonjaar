@@ -18,12 +18,22 @@ function isProduct(v: unknown) {
   );
 }
 
+function isStore(v: unknown) {
+  return (
+    isObject(v) &&
+    typeof v.street === "string" &&
+    typeof v.city === "string" &&
+    typeof v.postalCode === "string"
+  );
+}
+
 function isReceipt(v: unknown) {
   return (
     isObject(v) &&
     isDate(v.date) &&
     isNumber(v.total) &&
     isNumber(v.discount) &&
+    (v.store == null || isStore(v.store)) &&
     Array.isArray(v.products) &&
     v.products.every(isProduct)
   );

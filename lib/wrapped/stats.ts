@@ -1,4 +1,5 @@
-import type { Persona, Receipt, WrappedPayload, WrappedStats } from "./types.ts";
+import { MAP_STORES } from "./netherlands.ts";
+import type { Persona, PriceChange, Receipt, WrappedPayload, WrappedStats } from "./types.ts";
 
 const WEEKDAYS = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"];
 const MONTHS = [
@@ -74,6 +75,75 @@ function splitCategories(receipts: Receipt[]) {
     .map(([name, amount]) => ({ name, share: amount / known }))
     .sort((a, b) => b.share - a.share)
     .slice(0, 5);
+}
+
+/** Some receipts shout: "GROTE HOUTSTRAAT". */
+const readable = (name: string) =>
+  name === name.toUpperCase()
+    ? name.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase())
+    : name;
+
+function countStores(receipts: Receipt[]): WrappedStats["stores"] {
+  const visited = new Map<string, { street: string; city: string; visits: number }>();
+  for (const { store } of receipts) {
+    if (!store) continue;
+    const code = store.postalCode.replace(/\s/g, "").toUpperCase();
+    const entry = visited.get(code) ?? { street: readable(store.street), city: readable(store.city), visits: 0 };
+    entry.visits += 1;
+    visited.set(code, entry);
+  }
+  if (visited.size === 0) return null;
+
+  const positions = new Map(
+    MAP_STORES.split(",").map((line) => {
+      const [code, x, y] = line.split(" ");
+      return [code, { x: Number(x), y: Number(y) }] as const;
+    }),
+  );
+  const sorted = [...visited].sort((a, b) => b[1].visits - a[1].visits);
+  const dots = sorted.flatMap(([code, { visits }]) => {
+    const position = positions.get(code);
+    return position ? [{ ...position, visits }] : [];
+  });
+  return { count: visited.size, favorite: sorted[0][1], dots, offMap: visited.size - dots.length };
+}
+
+/** Compares the first and the last price on the receipts, which are sorted by date. */
+function comparePrices(receipts: Receipt[]): WrappedStats["prices"] {
+  const history = new Map<number, { name: string; quantity: number; prices: number[]; from: number; to: number }>();
+  for (const receipt of receipts) {
+    const time = Date.parse(receipt.date);
+    for (const p of receipt.products) {
+      if (p.id <= 0 || p.quantity <= 0 || p.amount <= 0 || NOT_GROCERIES.test(p.name)) continue;
+      const entry = history.get(p.id) ?? { name: p.name, quantity: 0, prices: [], from: time, to: time };
+      entry.quantity += p.quantity;
+      entry.prices.push(Math.round((p.amount / p.quantity) * 100));
+      entry.to = time;
+      history.set(p.id, entry);
+    }
+  }
+  const compared = [...history.values()].filter(
+    ({ prices, from, to }) =>
+      prices.length >= 3 &&
+      to - from >= 90 * DAY_MS &&
+      // Loose vegetables and cheese cost something else every time, because of their weight.
+      new Set(prices).size <= prices.length / 2,
+  );
+  if (compared.length < 5) return null;
+
+  const basket = (price: (prices: number[]) => number) =>
+    sum(compared.map(({ prices, quantity }) => price(prices) * quantity));
+  const changes = compared
+    .map(({ name, prices }): PriceChange => ({ name, from: prices[0] / 100, to: prices[prices.length - 1] / 100 }))
+    .sort((a, b) => b.to / b.from - a.to / a.from);
+  const up = changes[0];
+  const down = changes[changes.length - 1];
+  return {
+    change: basket((prices) => prices[prices.length - 1]) / basket((prices) => prices[0]) - 1,
+    products: compared.length,
+    up: up.to > up.from ? up : null,
+    down: down.to < down.from ? down : null,
+  };
 }
 
 function pickPersona(input: {
@@ -187,6 +257,8 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
     biggestReceipt: { total: biggest.total, date: biggest.date },
     saved,
     savedShare,
+    stores: countStores(receipts),
+    prices: comparePrices(receipts),
     persona: pickPersona({
       visitsPerWeek: visits / Math.max(1, days / 7),
       savedShare,

@@ -18,8 +18,8 @@ struct RootView: View {
 
     var body: some View {
         switch model.stage {
-        case .start(let problem):
-            StartView(problem: problem)
+        case .home:
+            if model.years.isEmpty { StartView() } else { YearsView() }
         case .shop:
             ShopScreen()
         case .story(let stats, let isExample):

@@ -2,16 +2,18 @@ import SwiftUI
 
 /// The slides of the website's components/slides.tsx, in the same order and colors.
 enum Slide: String, Identifiable {
-    case start, visits, moment, products, categories, spent, saved, persona, share
+    case start, visits, moment, stores, products, categories, spent, prices, saved, persona, leaderboard, share
 
     var id: String { rawValue }
 
     static func all(for stats: WrappedStats) -> [Slide] {
         let optional: [(Slide, Bool)] = [
             (.start, true), (.visits, true), (.moment, true),
+            (.stores, stats.stores != nil),
             (.products, stats.topProducts.count >= 3),
             (.categories, stats.categories.count >= 3),
-            (.spent, true), (.saved, stats.saved > 0), (.persona, true), (.share, true),
+            (.spent, true), (.prices, stats.prices != nil), (.saved, stats.saved > 0),
+            (.persona, true), (.leaderboard, true), (.share, true),
         ]
         return optional.filter(\.1).map(\.0)
     }
@@ -21,11 +23,14 @@ enum Slide: String, Identifiable {
         case .start: "Begin"
         case .visits: "Bezoeken"
         case .moment: "Je vaste moment"
+        case .stores: "Je winkels"
         case .products: "Meest gekocht"
         case .categories: "Je schappen"
         case .spent: "Uitgegeven"
+        case .prices: "Prijzen"
         case .saved: "Bespaard"
         case .persona: "Jouw type"
+        case .leaderboard: "Ranglijst"
         case .share: "Delen"
         }
     }
@@ -35,9 +40,9 @@ enum Slide: String, Identifiable {
         case .start: "jar"
         case .visits: "milk"
         case .moment: "bread"
-        case .products: "carrot"
-        case .categories: "can"
-        case .spent: "bottle"
+        case .products, .leaderboard: "carrot"
+        case .categories, .prices: "can"
+        case .spent, .stores: "bottle"
         case .saved: "box"
         case .persona: "cheese"
         case .share: "divider"
@@ -47,19 +52,19 @@ enum Slide: String, Identifiable {
     var background: Color {
         switch self {
         case .start, .share: .vla
-        case .visits: .radijs
+        case .visits, .prices: .radijs
         case .moment: .aubergine
-        case .products: .sla
+        case .products, .leaderboard: .sla
         case .categories: .mandarijn
         case .spent: .spinazie
         case .saved: .kauwgom
-        case .persona: .bosbes
+        case .persona, .stores: .bosbes
         }
     }
 
     var foreground: Color {
         switch self {
-        case .visits, .moment, .spent, .persona: .melk
+        case .visits, .moment, .stores, .spent, .prices, .persona: .melk
         default: .aubergine
         }
     }
@@ -76,11 +81,14 @@ struct SlideView: View {
             case .start: start
             case .visits: visits
             case .moment: moment
+            case .stores: if let found = stats.stores { StoreSlide(stores: found) }
             case .products: products
             case .categories: categories
             case .spent: spent
+            case .prices: if let prices = stats.prices { PriceSlide(prices: prices) }
             case .saved: saved
             case .persona: persona
+            case .leaderboard: LeaderboardSlide(stats: stats, isExample: isExample)
             case .share: ShareSlide(stats: stats)
             }
         }
@@ -158,6 +166,102 @@ struct SlideView: View {
     @ViewBuilder private var persona: some View {
         Sign(text: stats.persona.name, size: 130)
         Note(stats.persona.reason)
+    }
+}
+
+private struct StoreSlide: View {
+    let stores: WrappedStats.Stores
+
+    private var note: String {
+        let favorite = stores.favorite
+        var text = stores.count == 1
+            ? "Je ging altijd naar \(favorite.street) in \(favorite.city)."
+            : "Je vaste stek: \(favorite.street) in \(favorite.city), \(Format.number(favorite.visits)) keer."
+        if stores.offMap == 1 { text += " 1 winkel staat niet op de kaart." }
+        if stores.offMap > 1 { text += " \(stores.offMap) winkels staan niet op de kaart." }
+        return text
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            StoreMap(dots: stores.dots)
+            Text("Kaart: © OpenStreetMap-bijdragers, CBS en Kadaster").font(.caption2)
+        }
+        Sign(
+            text: stores.count == 1 ? "Trouw aan één winkel" : "Je kwam in \(stores.count) winkels",
+            size: 56, width: .condensed, maxLines: 2
+        )
+        Note(note)
+    }
+}
+
+/// The picture and the positions both come from lib/wrapped/netherlands.ts.
+private struct StoreMap: View {
+    let dots: [WrappedStats.Stores.Dot]
+    private static let size = UIImage(named: "netherlands")?.size ?? CGSize(width: 1, height: 1)
+
+    var body: some View {
+        let most = Double(dots.first?.visits ?? 1)
+        Image("netherlands")
+            .resizable()
+            .scaledToFit()
+            .overlay {
+                GeometryReader { space in
+                    let scale = space.size.width / Self.size.width
+                    // The favorite comes first in the list and is drawn last, on top of its neighbours.
+                    ForEach(Array(dots.enumerated().reversed()), id: \.offset) { index, dot in
+                        Circle()
+                            .fill(index == 0 ? Color.vla : Color.kauwgom)
+                            .stroke(Color.aubergine, lineWidth: 1.5)
+                            .frame(width: 2 * scale * (3 + 5 * (Double(dot.visits) / most).squareRoot()))
+                            .position(x: dot.x * scale, y: dot.y * scale)
+                    }
+                }
+            }
+            .frame(maxHeight: 360)
+            .accessibilityElement()
+            .accessibilityLabel("Kaart van Nederland met \(dots.count) winkels")
+    }
+}
+
+private struct PriceSlide: View {
+    let prices: WrappedStats.Prices
+
+    private var headline: String {
+        let size = abs(prices.change * 100)
+        if size < 0.1 { return "Je vaste boodschappen bleven even duur" }
+        return "Je vaste boodschappen werden \(Format.decimal(size))% \(prices.change > 0 ? "duurder" : "goedkoper")"
+    }
+
+    var body: some View {
+        Sign(text: headline, size: 46, width: .condensed)
+        VStack(spacing: 12) {
+            if let up = prices.up { PriceTag(label: "Grootste stijger", change: up) }
+            if let down = prices.down { PriceTag(label: "Grootste daler", change: down) }
+        }
+        Note("We vergeleken de eerste en laatste prijs van \(prices.products) producten die je vaker kocht. Bonuskorting telt niet mee.")
+    }
+}
+
+private struct PriceTag: View {
+    let label: String
+    let change: WrappedStats.PriceChange
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.subheadline.bold())
+            Text(change.name).font(.title3.weight(.medium)).lineLimit(2)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(Format.euro(change.from)).strikethrough()
+                Text(Format.euro(change.to)).font(.system(size: 34, weight: .black))
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(Color.aubergine)
+        .background(Color.vla)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(change.name), van \(Format.euro(change.from)) naar \(Format.euro(change.to))")
     }
 }
 
@@ -267,7 +371,7 @@ private struct ReceiptPaper: View {
     }
 }
 
-private struct TornPaper: Shape {
+struct TornPaper: Shape {
     func path(in rect: CGRect) -> Path {
         let teeth = max(1, Int(rect.width / 20))
         let step = rect.width / CGFloat(teeth)

@@ -1,6 +1,6 @@
 # Bonjaar for iPhone
 
-People log in on ah.nl inside the app. The app then reads their receipts in that page and shows their year.
+People log in on ah.nl inside the app. The app then reads all their receipts in that page, saves them on the phone and shows a story for every year.
 
 ## Run it
 
@@ -12,10 +12,16 @@ Run `xcodegen generate` again after changing `project.yml`, `lib/wrapped/` or `c
 ## Shared with the website
 
 - `extension/collect.js` reads the receipts. The app bundles it unchanged.
-- `scripts/build-ios.mjs` turns `stats.ts`, `sample.ts` and the grocery drawings into files for the app.
+- `scripts/build-ios.mjs` turns `stats.ts`, `archive.ts`, `sample.ts` and the grocery drawings into files for the app.
 
 The slides exist twice: in `components/slides.tsx` and in `Bonjaar/Slides.swift`. Change both.
 
 ## Privacy
 
-The AH login is kept in memory and is gone when the login screen closes. Receipts are never written to disk or sent anywhere.
+The AH login is kept in memory and is gone when the login screen closes. Receipts are saved in one encrypted file on the phone, outside of backups, until the person chooses "Wis alle bonnen" or deletes the app. They are never sent anywhere.
+
+## Leaderboard
+
+The leaderboard lives on the website (`app/api/ranglijst`). To try the app against a local site, run this once
+for the simulator: `xcrun simctl spawn booted defaults write com.jillevdt.bonjaar site http://localhost:3000`.
+The site needs `KV_REST_API_URL` and `KV_REST_API_TOKEN` from an Upstash Redis database.

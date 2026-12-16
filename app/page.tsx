@@ -72,7 +72,8 @@ export default function Home() {
           <p>
             De extensie haalt je bonnen op met je eigen ah.nl-login en geeft ze door aan deze site, in
             je eigen browser. Daar rekenen we alles uit. We sturen je bonnen niet naar een server en
-            bewaren ze niet. Sluit je Chrome, dan zijn ze weg.
+            bewaren ze niet. Sluit je Chrome, dan zijn ze weg. Alleen als je zelf meedoet aan de ranglijst,
+            sturen we je gekozen naam en vier scores door.
           </p>
           <p>
             Alleen aankopen waarbij je je Bonuskaart scande tellen mee. Online bestellingen zitten er
@@ -85,9 +86,10 @@ export default function Home() {
         <p className="max-w-2xl">
           Bonjaar is een onafhankelijk project en is niet verbonden aan Albert Heijn.
         </p>
-        <Link href="/privacy" className="font-bold underline underline-offset-4">
-          Privacy
-        </Link>
+        <nav className="flex gap-6 font-bold underline underline-offset-4">
+          <Link href="/ranglijst">Ranglijst</Link>
+          <Link href="/privacy">Privacy</Link>
+        </nav>
       </footer>
     </main>
   );

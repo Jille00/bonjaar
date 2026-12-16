@@ -3,7 +3,8 @@ import WebKit
 
 /// Shows ah.nl, waits for the visitor to log in there, and then runs collect.js in the page.
 struct ShopWebView: UIViewRepresentable {
-    let year: Int
+    /// Receipts that the app already has, so that only new ones are read.
+    let savedIds: [String]
     @Binding var host: String
     let onEvent: (CollectEvent) -> Void
 
@@ -89,11 +90,12 @@ struct ShopWebView: UIViewRepresentable {
             guard let file = Bundle.main.url(forResource: "collect", withExtension: "js") else {
                 throw CocoaError(.fileNoSuchFile)
             }
+            let saved = String(decoding: try JSONEncoder().encode(parent.savedIds), as: UTF8.self)
             return """
             ((chrome) => {
             \(try String(contentsOf: file, encoding: .utf8))
             })({
-              storage: { local: { get: async () => ({ year: \(parent.year) }) } },
+              storage: { local: { get: async () => ({ savedIds: \(saved) }) } },
               runtime: { sendMessage: (message) => webkit.messageHandlers.\(Self.channel).postMessage(message) },
             });
             0;
@@ -114,16 +116,28 @@ struct ShopWebView: UIViewRepresentable {
             case "failed":
                 let problem = (body["code"] as? String).flatMap(CollectProblem.init) ?? .unavailable
                 parent.onEvent(.failed(problem))
+            case "batch":
+                guard let receipts: [SavedReceipt] = decode(body["receipts"]) else {
+                    return parent.onEvent(.failed(.unavailable))
+                }
+                parent.onEvent(.batch(receipts))
+            case "stores":
+                // Only the map needs these, so the import goes on without them.
+                if let stores: [String: SavedReceipt.Store] = decode(body["stores"]) {
+                    parent.onEvent(.stores(stores))
+                }
             case "done":
-                guard let raw = body["payload"],
-                      JSONSerialization.isValidJSONObject(raw),
-                      let data = try? JSONSerialization.data(withJSONObject: raw),
-                      let payload = String(data: data, encoding: .utf8)
-                else { return parent.onEvent(.failed(.unavailable)) }
-                parent.onEvent(.done(payload))
+                parent.onEvent(.done)
             default:
                 break
             }
+        }
+
+        private func decode<Value: Decodable>(_ raw: Any?) -> Value? {
+            guard let raw, JSONSerialization.isValidJSONObject(raw),
+                  let data = try? JSONSerialization.data(withJSONObject: raw)
+            else { return nil }
+            return try? JSONDecoder().decode(Value.self, from: data)
         }
 
         // Leaving or reloading the page stops the script, so the visitor has to know.
