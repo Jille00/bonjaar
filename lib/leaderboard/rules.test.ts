@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanName, cleanScores, cleanYear, isNameTaken, rank, type Entry } from "./rules.ts";
+import { cleanName, cleanScores, cleanYear, isNameTaken, rank, reportsFor, withReport, type Entry } from "./rules.ts";
 
 const scores = { visits: 10, stores: 2, savedShare: 0.1234, uniqueProducts: 50 };
 const entry = (name: string, visits: number, reporters: string[] = []): Entry => ({
@@ -38,4 +38,20 @@ test("shares places, hides reported names and finds your own place", () => {
   assert.equal(rank(entries, 2026, "x").mine, null);
   assert.equal(isNameTaken(entries, "anna", "c"), true);
   assert.equal(isNameTaken(entries, "anna", "a"), false);
+});
+
+test("keeps the reports of a name when someone renames and comes back", () => {
+  const hans = entry("Hans", 5, ["1", "2", "3"]);
+  const renamed = { ...hans, name: "Hansje", ...reportsFor(hans, "Hansje") };
+  assert.deepEqual(renamed.reporters, []);
+  assert.deepEqual(reportsFor(renamed, "hans"), { reporters: ["1", "2", "3"] });
+  assert.deepEqual(reportsFor(hans, "HANS").reporters, ["1", "2", "3"]);
+  assert.deepEqual(reportsFor(entry("Anna", 5), "Ans"), { reporters: [] });
+  assert.deepEqual(reportsFor(null, "Ans"), { reporters: [] });
+});
+
+test("counts every reporter once and never makes up an entry", () => {
+  assert.deepEqual(withReport(entry("Hans", 5, ["1"]), "2")?.reporters, ["1", "2"]);
+  assert.equal(withReport(entry("Hans", 5, ["1"]), "1"), null);
+  assert.equal(withReport(null, "1"), null);
 });

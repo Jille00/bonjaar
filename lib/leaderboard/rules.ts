@@ -6,7 +6,13 @@ export type Board = (typeof BOARDS)[number];
 export type Scores = Record<Board, number>;
 
 /** What the database keeps. The id is a hash of the secret key that only the owner has. */
-export type Entry = { name: string; scores: Scores; reporters: string[] };
+export type Entry = Reports & { name: string; scores: Scores };
+export type Reports = {
+  /** Who reported the current name. */
+  reporters: string[];
+  /** Reports of names that this person used before, so that a hidden name can't come back clean. */
+  earlier?: { name: string; reporters: string[] }[];
+};
 export type Row = { id: string; name: string; rank: number; score: number };
 export type Leaderboard = {
   year: number;
@@ -71,10 +77,32 @@ export function cleanYear(v: unknown, now = new Date()): number | null {
 export const isKey = (v: unknown): v is string =>
   typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 
+/** The hash that idOf makes of a key. */
+export const isId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{20}$/.test(v);
+
+const isSameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The reports that go with a name, for someone who may have had another name until now. */
+export function reportsFor(current: (Reports & { name: string }) | null, name: string): Reports {
+  if (!current) return { reporters: [] };
+  const all = [...(current.earlier ?? []), { name: current.name, reporters: current.reporters }];
+  const earlier = all.filter((used) => used.reporters.length > 0 && !isSameName(used.name, name));
+  return {
+    reporters: all.find((used) => isSameName(used.name, name))?.reporters ?? [],
+    ...(earlier.length > 0 && { earlier }),
+  };
+}
+
+/** Everyone counts once per name. Null when there is nothing to change. */
+export const withReport = <Reported extends Reports>(current: Reported | null, visitor: string): Reported | null =>
+  current && !current.reporters.includes(visitor)
+    ? { ...current, reporters: [...current.reporters, visitor] }
+    : null;
+
 const isHidden = (entry: Entry) => entry.reporters.length >= REPORTS_TO_HIDE;
 
 export const isNameTaken = (entries: Map<string, Entry>, name: string, id: string) =>
-  [...entries].some(([other, entry]) => other !== id && entry.name.toLowerCase() === name.toLowerCase());
+  [...entries].some(([other, entry]) => other !== id && isSameName(entry.name, name));
 
 export function rank(entries: Map<string, Entry>, year: number, id?: string): Leaderboard {
   const visible = [...entries].filter(([, entry]) => !isHidden(entry));

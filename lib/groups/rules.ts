@@ -1,7 +1,7 @@
-import { cleanName, cleanScores, cleanYear, rank, type Entry, type Leaderboard, type Scores } from "../leaderboard/rules.ts";
+import { cleanName, cleanScores, cleanYear, rank, type Entry, type Leaderboard, type Reports, type Scores } from "../leaderboard/rules.ts";
 
 /** One member, with the scores of every year that they shared. */
-export type Member = { name: string; years: Record<string, Scores>; reporters: string[] };
+export type Member = Reports & { name: string; years: Record<string, Scores> };
 export type Group = { name: string; members: Map<string, Member> };
 export type GroupBoard = Leaderboard & { group: { code: string; name: string } };
 

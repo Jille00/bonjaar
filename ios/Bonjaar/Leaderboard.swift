@@ -445,10 +445,12 @@ struct LeaderboardView: View {
                 // People agreed to this when they joined, so that the group never looks at old scores.
                 if let place = client.place(in: code), canJoinGroups, !updated.contains(code) {
                     let scores = model.scoresByYear()
-                    if scores != place.sent {
-                        _ = try await client.join(.code(code), name: place.name, year: year, years: scores)
+                    // The group itself can still be shown when the new scores don't arrive.
+                    var isSent = scores == place.sent
+                    if !isSent {
+                        isSent = (try? await client.join(.code(code), name: place.name, year: year, years: scores)) != nil
                     }
-                    updated.insert(code)
+                    if isSent { updated.insert(code) }
                 }
                 loaded = try await client.load(group: code, year: year)
             }

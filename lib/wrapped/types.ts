@@ -2,7 +2,7 @@
 export type WrappedPayload = {
   version: 1;
   year: number;
-  /** Receipts whose details could not be loaded. */
+  /** Receipts whose details could not be loaded. They are in `receipts` without products or discount. */
   missing: number;
   /** Date of the oldest receipt in the account, used to judge if last year is complete. */
   historyStart: string | null;

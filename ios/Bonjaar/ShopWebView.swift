@@ -127,7 +127,8 @@ struct ShopWebView: UIViewRepresentable {
                     parent.onEvent(.stores(stores))
                 }
             case "done":
-                parent.onEvent(.done)
+                let result = body["payload"] as? [String: Any]
+                parent.onEvent(.done(missing: result?["missing"] as? Int ?? 0))
             default:
                 break
             }

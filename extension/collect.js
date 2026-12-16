@@ -70,8 +70,15 @@
       ? { street: store.street ?? "", city: store.city ?? "", postalCode: store.postalCode }
       : null;
 
+  const withoutDetails = (item) => ({
+    date: item.dateTime,
+    total: item.totalAmount?.amount ?? 0,
+    discount: 0,
+    store: storeOf(item),
+    products: [],
+  });
+
   async function readReceipt(item) {
-    const { id, dateTime, totalAmount } = item;
     const { posReceiptDetails: details } = await query(
       `query FetchReceipt($id: String!) {
         posReceiptDetails(id: $id) {
@@ -79,14 +86,12 @@
           products { id quantity name amount { amount } }
         }
       }`,
-      { id },
+      { id: item.id },
     );
     if (!details) return null;
     return {
-      date: dateTime,
-      total: totalAmount?.amount ?? 0,
+      ...withoutDetails(item),
       discount: Math.abs(details.discountTotal?.amount ?? 0),
-      store: storeOf(item),
       products: (details.products ?? []).map((product) => ({
         id: Number(product.id) || 0,
         name: product.name ?? "",
@@ -156,6 +161,8 @@
       const receipt = await readOrSkip(item);
       if (receipt) receipts.push(receipt);
       else {
+        // The list already has the date and the total, so the visit and the amount still count.
+        receipts.push(withoutDetails(item));
         missing += 1;
         if (yearOf(item.dateTime) === year) missingThisYear += 1;
       }

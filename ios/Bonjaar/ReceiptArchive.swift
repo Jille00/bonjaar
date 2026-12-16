@@ -32,6 +32,8 @@ final class ReceiptArchive {
         /// False while an import is unfinished, so older years may still be missing.
         var isComplete = false
         var updatedAt: Date?
+        /// Receipts that the last import couldn't load. Optional, because older files don't have it.
+        var missing: Int?
     }
 
     private var contents: Contents
@@ -40,6 +42,7 @@ final class ReceiptArchive {
     var receipts: [SavedReceipt] { contents.receipts }
     var isComplete: Bool { contents.isComplete }
     var updatedAt: Date? { contents.updatedAt }
+    var missing: Int { contents.missing ?? 0 }
 
     init(folder: URL = .applicationSupportDirectory) {
         file = folder.appending(path: "receipts.json")
@@ -64,8 +67,9 @@ final class ReceiptArchive {
         try save()
     }
 
-    func finish() throws {
+    func finish(missing: Int) throws {
         contents.isComplete = true
+        contents.missing = missing
         contents.updatedAt = .now
         try save()
     }

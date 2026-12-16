@@ -169,16 +169,16 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
   }
 
   const visits = receipts.length;
-  const lastDay = times[times.length - 1].dayOfYear;
+  const last = times[times.length - 1];
   // Someone whose history starts halfway through the year should not look like a rare visitor.
   const start = payload.historyStart ? dutchTime(payload.historyStart) : null;
   const firstDay = start?.year === payload.year ? start.dayOfYear : 1;
-  const days = Math.max(1, lastDay - firstDay + 1);
+  const days = Math.max(1, last.dayOfYear - firstDay + 1);
 
   const lastYearIsComplete = start !== null && start.year < payload.year - 1;
   const previousVisits = payload.previous.filter((p) => {
     const t = dutchTime(p.date);
-    return t.year === payload.year - 1 && t.dayOfYear <= lastDay;
+    return t.year === payload.year - 1 && t.monthDay <= last.monthDay;
   }).length;
 
   const spent = sum(receipts.map((r) => r.total));

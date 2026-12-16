@@ -138,7 +138,8 @@ export function LeaderboardView() {
   const [problem, setProblem] = useState<string>();
 
   const show = (next: View, nextYear: number, loaded?: Leaderboard | GroupBoard) => {
-    setView(next);
+    // A new object, so that the list also loads again when nothing else changed.
+    setView({ ...next });
     setYear(nextYear);
     setData(loaded);
     setProblem(undefined);
@@ -152,7 +153,8 @@ export function LeaderboardView() {
     let isCurrent = true;
     const load = async () => {
       if (view.kind === "public") return loadLeaderboard(year);
-      if (stats) await refreshGroup(view.code, stats.year, pickScores(stats));
+      // The group itself can still be shown when the new scores don't arrive.
+      if (stats) await refreshGroup(view.code, stats.year, pickScores(stats)).catch(() => {});
       return loadGroup(view.code, year);
     };
     load().then(
@@ -207,7 +209,7 @@ export function LeaderboardView() {
         <>
           <div className="mt-8 flex flex-wrap gap-2" role="group" aria-label="Jaar">
             {[latest, latest - 1, latest - 2].map((item) => (
-              <button key={item} type="button" aria-pressed={year === item} onClick={() => setYear(item)} className={pill(year === item)}>
+              <button key={item} type="button" aria-pressed={year === item} onClick={() => show(view, item)} className={pill(year === item)}>
                 {item}
               </button>
             ))}

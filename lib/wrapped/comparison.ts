@@ -53,10 +53,10 @@ export function compareYears(payload: WrappedPayload): YearComparison | null {
   if (!isComplete || current.length === 0) return null;
 
   const until = current[current.length - 1].date;
-  const lastDay = dutchTime(until).dayOfYear;
+  const lastDay = dutchTime(until).monthDay;
   const inPeriod = ({ date }: Totals) => {
     const time = dutchTime(date);
-    return time.year === year - 1 && time.dayOfYear <= lastDay;
+    return time.year === year - 1 && time.monthDay <= lastDay;
   };
   const before: Totals[] = payload.previous.filter(inPeriod);
   if (before.length === 0) return null;
