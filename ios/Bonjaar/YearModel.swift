@@ -72,6 +72,15 @@ final class YearModel {
         if let stats = engine.example() { stage = .story(stats, isExample: true) }
     }
 
+    func prices(for year: Int?) -> PriceReport? { (try? engine.prices(for: year, in: archive.receipts)) ?? nil }
+
+    func examplePrices() -> PriceReport? { engine.examplePrices() }
+
+    /// Empty until everything is imported, because every month is shared once.
+    func pricesToShare() -> [PricePoint] {
+        isComplete ? (try? engine.pricesToShare(from: archive.receipts)) ?? [] : []
+    }
+
     func clear() {
         do {
             try archive.clear()

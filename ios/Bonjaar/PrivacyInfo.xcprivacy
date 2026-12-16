@@ -6,7 +6,7 @@
 	<false/>
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
-	<!-- Only for people who join the leaderboard: their chosen name and four scores. -->
+	<!-- Only for people who choose to: a name and four scores on the leaderboard, or the prices of their products. -->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
 		<dict>

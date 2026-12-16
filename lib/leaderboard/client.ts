@@ -1,5 +1,5 @@
 import { percent } from "../wrapped/format.ts";
-import type { Problem } from "./respond.ts";
+import type { Problem } from "../respond.ts";
 import { BOARDS, type Board, type Leaderboard, type Scores } from "./rules.ts";
 
 export { BOARDS };
@@ -17,7 +17,7 @@ export const formatScore = (board: Board, score: number) => {
   return `${score.toLocaleString("nl-NL")} ${unit}`;
 };
 
-export const PROBLEMS: Record<Problem, string> = {
+export const PROBLEMS: Record<Exclude<Problem, "crowd">, string> = {
   invalid: "Deze scores kunnen we niet plaatsen. Haal je bonnen opnieuw op en probeer het nog eens.",
   name: "Deze naam kan niet. Gebruik 2 tot 20 letters, cijfers of spaties, en houd het netjes.",
   taken: "Deze naam is al bezet. Kies een andere.",
@@ -32,7 +32,7 @@ async function call<Result>(method: string, path: string, body?: object): Promis
     body: body && JSON.stringify(body),
   }).catch(() => null);
   const answer = await response?.json().catch(() => null);
-  if (!response?.ok) throw new Error(PROBLEMS[answer?.problem as Problem] ?? PROBLEMS.unavailable);
+  if (!response?.ok) throw new Error(PROBLEMS[answer?.problem as keyof typeof PROBLEMS] ?? PROBLEMS.unavailable);
   return answer;
 }
 

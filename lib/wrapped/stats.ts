@@ -1,4 +1,6 @@
 import { MAP_STORES } from "./netherlands.ts";
+import { comparePrices, NOT_GROCERIES } from "./prices.ts";
+import { dutchTime } from "./time.ts";
 import type { Persona, PriceChange, Receipt, WrappedPayload, WrappedStats } from "./types.ts";
 
 const WEEKDAYS = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"];
@@ -6,35 +8,6 @@ const MONTHS = [
   "januari", "februari", "maart", "april", "mei", "juni",
   "juli", "augustus", "september", "oktober", "november", "december",
 ];
-const DAY_MS = 86_400_000;
-
-/** Lines on a receipt that are not groceries. */
-const NOT_GROCERIES = /statiegeld|zegels?\b|\btas(je)?\b|draagtas|big shopper/i;
-
-const clock = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Europe/Amsterdam",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-});
-
-/** Calendar parts on the Dutch clock, whatever timezone the viewer is in. */
-export function dutchTime(iso: string) {
-  const parts = Object.fromEntries(
-    clock.formatToParts(new Date(iso)).map((p) => [p.type, Number(p.value)]),
-  );
-  const day = Date.UTC(parts.year, parts.month - 1, parts.day);
-  return {
-    year: parts.year,
-    month: parts.month - 1,
-    hour: parts.hour,
-    /** Monday is 0. */
-    weekday: (new Date(day).getUTCDay() + 6) % 7,
-    dayOfYear: Math.round((day - Date.UTC(parts.year, 0, 1)) / DAY_MS) + 1,
-  };
-}
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const indexOfMax = (values: number[]) => values.indexOf(Math.max(...values));
@@ -108,41 +81,18 @@ function countStores(receipts: Receipt[]): WrappedStats["stores"] {
   return { count: visited.size, favorite: sorted[0][1], dots, offMap: visited.size - dots.length };
 }
 
-/** Compares the first and the last price on the receipts, which are sorted by date. */
-function comparePrices(receipts: Receipt[]): WrappedStats["prices"] {
-  const history = new Map<number, { name: string; quantity: number; prices: number[]; from: number; to: number }>();
-  for (const receipt of receipts) {
-    const time = Date.parse(receipt.date);
-    for (const p of receipt.products) {
-      if (p.id <= 0 || p.quantity <= 0 || p.amount <= 0 || NOT_GROCERIES.test(p.name)) continue;
-      const entry = history.get(p.id) ?? { name: p.name, quantity: 0, prices: [], from: time, to: time };
-      entry.quantity += p.quantity;
-      entry.prices.push(Math.round((p.amount / p.quantity) * 100));
-      entry.to = time;
-      history.set(p.id, entry);
-    }
-  }
-  const compared = [...history.values()].filter(
-    ({ prices, from, to }) =>
-      prices.length >= 3 &&
-      to - from >= 90 * DAY_MS &&
-      // Loose vegetables and cheese cost something else every time, because of their weight.
-      new Set(prices).size <= prices.length / 2,
-  );
-  if (compared.length < 5) return null;
-
-  const basket = (price: (prices: number[]) => number) =>
-    sum(compared.map(({ prices, quantity }) => price(prices) * quantity));
-  const changes = compared
-    .map(({ name, prices }): PriceChange => ({ name, from: prices[0] / 100, to: prices[prices.length - 1] / 100 }))
-    .sort((a, b) => b.to / b.from - a.to / a.from);
-  const up = changes[0];
-  const down = changes[changes.length - 1];
+/** The short version for the story. The page about prices shows everything. */
+function summarizePrices(receipts: Receipt[]): WrappedStats["prices"] {
+  const report = comparePrices(receipts);
+  if (!report) return null;
+  const change = ({ name, from, to }: PriceChange): PriceChange => ({ name, from, to });
+  const up = report.items[0];
+  const down = report.items[report.items.length - 1];
   return {
-    change: basket((prices) => prices[prices.length - 1]) / basket((prices) => prices[0]) - 1,
-    products: compared.length,
-    up: up.to > up.from ? up : null,
-    down: down.to < down.from ? down : null,
+    change: report.change,
+    products: report.items.length,
+    up: up.to > up.from ? change(up) : null,
+    down: down.to < down.from ? change(down) : null,
   };
 }
 
@@ -258,7 +208,7 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
     saved,
     savedShare,
     stores: countStores(receipts),
-    prices: comparePrices(receipts),
+    prices: summarizePrices(receipts),
     persona: pickPersona({
       visitsPerWeek: visits / Math.max(1, days / 7),
       savedShare,

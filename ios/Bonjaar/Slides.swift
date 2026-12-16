@@ -85,7 +85,7 @@ struct SlideView: View {
             case .products: products
             case .categories: categories
             case .spent: spent
-            case .prices: if let prices = stats.prices { PriceSlide(prices: prices) }
+            case .prices: if let prices = stats.prices { PriceSlide(prices: prices, year: stats.year, isExample: isExample) }
             case .saved: saved
             case .persona: persona
             case .leaderboard: LeaderboardSlide(stats: stats, isExample: isExample)
@@ -226,29 +226,29 @@ private struct StoreMap: View {
 
 private struct PriceSlide: View {
     let prices: WrappedStats.Prices
-
-    private var headline: String {
-        let size = abs(prices.change * 100)
-        if size < 0.1 { return "Je vaste boodschappen bleven even duur" }
-        return "Je vaste boodschappen werden \(Format.decimal(size))% \(prices.change > 0 ? "duurder" : "goedkoper")"
-    }
+    let year: Int
+    let isExample: Bool
+    @State private var isOpen = false
 
     var body: some View {
-        // The second one is for small iPhones.
+        // The other ones are for small iPhones.
         ViewThatFits(in: .vertical) {
             content(headlineSize: 46, spacing: 24)
             content(headlineSize: 32, spacing: 12)
+            content(headlineSize: 28, spacing: 10, showsNote: false)
         }
+        .sheet(isPresented: $isOpen) { PricesView(year: year, isExample: isExample) }
     }
 
-    @ViewBuilder private func content(headlineSize: CGFloat, spacing: CGFloat) -> some View {
+    @ViewBuilder private func content(headlineSize: CGFloat, spacing: CGFloat, showsNote: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: spacing) {
-            Sign(text: headline, size: headlineSize, width: .condensed)
+            Sign(text: Format.priceHeadline("Je vaste boodschappen", prices.change), size: headlineSize, width: .condensed)
             VStack(spacing: spacing / 2) {
                 if let up = prices.up { PriceTag(label: "Grootste stijger", change: up, padding: spacing * 0.7) }
                 if let down = prices.down { PriceTag(label: "Grootste daler", change: down, padding: spacing * 0.7) }
             }
-            Note("We vergeleken de eerste en laatste prijs van \(prices.products) producten die je vaker kocht. Bonuskorting telt niet mee.")
+            if showsNote { Note("Gemeten met \(prices.products) producten die je vaker kocht, zonder bonuskorting.") }
+            Button("Bekijk alle prijzen") { isOpen = true }.font(.title3.bold()).underline().frame(minHeight: 44)
         }
     }
 }

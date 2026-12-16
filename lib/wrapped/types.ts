@@ -33,6 +33,24 @@ export type ReceiptProduct = {
 
 export type PriceChange = { name: string; from: number; to: number };
 
+/** Months look like "2026-03". */
+export type PriceItem = PriceChange & { since: string; until: string };
+
+export type PriceReport = {
+  /** For the same basket, so products bought more often weigh more. */
+  change: number;
+  /** What all changes together cost in euros. Null for the shared prices. */
+  extra: number | null;
+  /** The cost of the basket, compared with 1 in the first month. */
+  months: { month: string; index: number }[];
+  /** Biggest rise first. */
+  categories: { name: string; change: number; products: number }[];
+  items: PriceItem[];
+};
+
+/** One price that someone shares. */
+export type PricePoint = { id: number; name: string; category: string | null; month: string; cents: number };
+
 export type Persona = { name: string; reason: string };
 
 export type WrappedStats = {

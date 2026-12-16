@@ -27,8 +27,8 @@ export default function PrivacyPage() {
         <h1 className="sign text-[clamp(2.6rem,8vw,5.5rem)]">Privacy</h1>
         <p className="mt-8">
           Bonjaar maakt een jaaroverzicht van je kassabonnen. Dat gebeurt in je eigen browser of op je
-          eigen telefoon. Wij krijgen je bonnen niet te zien. Alleen als je zelf meedoet aan de
-          ranglijst, krijgen we je gekozen naam en vier scores.
+          eigen telefoon. Wij krijgen je bonnen niet te zien. Alleen als je daar zelf voor kiest, krijgen
+          we iets: je gekozen naam en vier scores voor de ranglijst, of de prijzen van je producten.
         </p>
 
         <Part title="Wat de extensie leest">
@@ -46,8 +46,8 @@ export default function PrivacyPage() {
         <Part title="Waar je bonnen blijven">
           <p>
             De extensie bewaart je bonnen in het werkgeheugen van Chrome en geeft ze daar door aan deze
-            site, die het overzicht in je browser uitrekent. Ze worden niet naar ons of naar anderen
-            gestuurd. Ze verdwijnen als je Chrome afsluit of in de extensie op ‘Wis mijn bonnen’ klikt.
+            site, die het overzicht in je browser uitrekent. De bonnen zelf worden niet naar ons of naar
+            anderen gestuurd. Ze verdwijnen als je Chrome afsluit of in de extensie op ‘Wis mijn bonnen’ klikt.
           </p>
           <p>
             Alleen het gekozen jaar en je akkoord blijven in de extensie staan, tot je haar verwijdert.
@@ -62,8 +62,8 @@ export default function PrivacyPage() {
             login verdwijnt zodra dat scherm sluit.
           </p>
           <p>
-            Je bonnen staan versleuteld op je telefoon en komen niet in je reservekopie. Ze worden niet
-            naar ons of naar anderen gestuurd. Met ‘Wis alle bonnen’ of door de app te verwijderen zijn
+            Je bonnen staan versleuteld op je telefoon en komen niet in je reservekopie. De bonnen zelf
+            worden niet naar ons of naar anderen gestuurd. Met ‘Wis alle bonnen’ of door de app te verwijderen zijn
             ze weg.
           </p>
         </Part>
@@ -79,10 +79,30 @@ export default function PrivacyPage() {
             Je staat erop tot je op ‘Haal mij eraf’ klikt. Dan wissen we je naam en scores van alle
             jaren. De sleutel daarvoor staat alleen in je browser of app. Ben je die kwijt, mail ons dan.
           </p>
+        </Part>
+
+        <Part title="Prijzen delen">
           <p>
-            Om misbruik te beperken, gebruiken we een onherkenbaar gemaakte versie van je IP-adres. Die
-            verdwijnt na een uur, behalve als je een naam meldt. Dan bewaren we hem bij die melding,
-            zodat iedereen één keer telt. De gegevens staan bij Upstash, onze databaseleverancier.
+            Ook dit is een keuze. Klik je op ‘Deel prijzen’, dan sturen we per product en per maand de naam,
+            het productnummer, de categorie en de prijs. Datums, aantallen, winkels en je naam sturen we niet mee.
+          </p>
+          <p>
+            We tellen alleen hoe vaak elke prijs is gedeeld. Wie wat deelde, bewaren we niet, dus we kunnen je
+            prijzen er later ook niet uithalen. Een prijs is pas zichtbaar als minstens drie mensen hem deelden.
+          </p>
+          <p>
+            Om niemand dubbel te tellen, bewaren we bij een willekeurige code welke maanden zijn gedeeld.
+            Die code staat in je browser of app, hoort niet bij je naam op de ranglijst en is niet gekoppeld aan de
+            prijzen.
+          </p>
+        </Part>
+
+        <Part title="Misbruik voorkomen">
+          <p>
+            Voor de ranglijst en het delen van prijzen gebruiken we een onherkenbaar gemaakte versie van je
+            IP-adres om te tellen hoe vaak iemand iets stuurt. Die verdwijnt binnen een dag, behalve als je een
+            naam meldt. Dan bewaren we hem bij die melding, zodat iedereen één keer telt. De gegevens van de
+            ranglijst en de gedeelde prijzen staan bij Upstash, onze databaseleverancier.
           </p>
         </Part>
 
@@ -96,7 +116,8 @@ export default function PrivacyPage() {
 
         <Part title="Regels van de Chrome Web Store">
           <p>
-            Bonjaar gebruikt de gelezen gegevens alleen om jouw jaaroverzicht te maken. We verkopen ze
+            Bonjaar gebruikt de gelezen gegevens alleen voor jouw jaaroverzicht, en voor de ranglijst en de
+            gedeelde prijzen als je daaraan meedoet. We verkopen ze
             niet en gebruiken ze niet voor advertenties of kredietbeoordeling. Het gebruik van deze
             gegevens voldoet aan het gebruikersgegevensbeleid van de Chrome Web Store, inclusief de
             vereisten voor beperkt gebruik (Limited Use).

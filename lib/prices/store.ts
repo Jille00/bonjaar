@@ -1,0 +1,53 @@
+import { redis } from "../database.ts";
+import type { PricePoint } from "../wrapped/types.ts";
+import { fieldOf, yearsOf, type Counts } from "./rules.ts";
+
+// One Redis hash per year with a count per price. Reading a year returns all of it, which fits in
+// Upstash's 10 MB up to some hundred thousand different prices.
+const yearKey = (year: number) => `prijzen:${year}`;
+/** Which months someone already shared, by the hash of a random key. Not connected to any price. */
+const SHARED = "prijzen:gedeeld";
+
+// Runs as one step, so two people who share at the same time can't overwrite each other. Reads and
+// writes many fields per command, because Upstash limits the number of commands.
+const ADD_PRICES = `
+if (redis.call("HGET", KEYS[2], ARGV[1]) or "") ~= ARGV[2] then return 0 end
+for start = 4, #ARGV, 1000 do
+  local fields = {}
+  for i = start, math.min(start + 999, #ARGV) do fields[#fields + 1] = ARGV[i] end
+  local counts = redis.call("HMGET", KEYS[1], unpack(fields))
+  local changes = {}
+  for i, field in ipairs(fields) do
+    changes[#changes + 1] = field
+    changes[#changes + 1] = (tonumber(counts[i]) or 0) + 1
+  end
+  redis.call("HSET", KEYS[1], unpack(changes))
+end
+redis.call("HSET", KEYS[2], ARGV[1], ARGV[3])
+return 1`;
+
+export async function sharedMonths(id: string): Promise<string[]> {
+  const months = await redis<string | null>("HGET", SHARED, id);
+  return months ? months.split(",") : [];
+}
+
+/** Returns false when the same person shared something in the meantime. */
+export async function addPrices(year: number, id: string, before: string[], points: PricePoint[]) {
+  const after = [...new Set([...before, ...points.map(({ month }) => month)])].sort();
+  const added = await redis<number>(
+    "EVAL", ADD_PRICES, 2, yearKey(year), SHARED, id, before.join(","), after.join(","), ...points.map(fieldOf),
+  );
+  return added === 1 ? after : null;
+}
+
+export async function readPrices(year: number | null): Promise<{ people: number; counts: Counts }> {
+  const [people, ...years] = await Promise.all([
+    redis<number>("HLEN", SHARED),
+    ...yearsOf(year).map((y) => redis<string[]>("HGETALL", yearKey(y))),
+  ]);
+  const counts: Counts = new Map();
+  for (const flat of years) {
+    for (let i = 0; i < flat.length; i += 2) counts.set(flat[i], Number(flat[i + 1]));
+  }
+  return { people, counts };
+}

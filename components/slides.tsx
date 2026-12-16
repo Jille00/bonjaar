@@ -1,5 +1,6 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
-import { euro, percent, shortDate, wholeEuro } from "@/lib/wrapped/format";
+import { euro, percent, priceHeadline, shortDate, wholeEuro } from "@/lib/wrapped/format";
 import { MAP_HEIGHT, MAP_OUTLINE, MAP_WIDTH } from "@/lib/wrapped/netherlands";
 import type { PriceChange, WrappedStats } from "@/lib/wrapped/types";
 import type { GroceryKind } from "./groceries";
@@ -177,13 +178,6 @@ function PriceTag({ label, change }: { label: string; change: PriceChange }) {
   );
 }
 
-function priceHeadline(change: number) {
-  const size = Math.abs(change * 100);
-  if (size < 0.1) return "Je vaste boodschappen bleven even duur";
-  const shown = size.toLocaleString("nl-NL", { maximumFractionDigits: 1 });
-  return `Je vaste boodschappen werden ${shown}% ${change > 0 ? "duurder" : "goedkoper"}`;
-}
-
 export function buildSlides(stats: WrappedStats, example: boolean): Slide[] {
   const days = stats.daysBetweenVisits.toLocaleString("nl-NL", { maximumFractionDigits: 1 });
   const others = stats.uniqueProducts - stats.topProducts.length;
@@ -291,14 +285,16 @@ export function buildSlides(stats: WrappedStats, example: boolean): Slide[] {
       color: "bg-radijs text-melk",
       content: (
         <>
-          <Headline>{priceHeadline(stats.prices.change)}</Headline>
+          <Headline>{priceHeadline("Je vaste boodschappen", stats.prices.change)}</Headline>
           <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">
             {stats.prices.up && <PriceTag label="Grootste stijger" change={stats.prices.up} />}
             {stats.prices.down && <PriceTag label="Grootste daler" change={stats.prices.down} />}
           </div>
           <Note>
-            We vergeleken de eerste en laatste prijs van {stats.prices.products} producten die je vaker kocht.
-            Bonuskorting telt niet mee.
+            Gemeten met {stats.prices.products} producten die je vaker kocht, zonder bonuskorting.{" "}
+            <Link href={example ? "/voorbeeld/prijzen" : "/prijzen"} className="font-bold underline underline-offset-4">
+              Bekijk alle prijzen
+            </Link>
           </Note>
         </>
       ),

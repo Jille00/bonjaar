@@ -1,4 +1,4 @@
-export type Problem = "invalid" | "name" | "taken" | "busy" | "unavailable";
+export type Problem = "invalid" | "name" | "taken" | "busy" | "crowd" | "unavailable";
 
 export const fail = (problem: Problem, status: number) => Response.json({ problem }, { status });
 
@@ -11,7 +11,7 @@ export const guarded =
     try {
       return await handler(request);
     } catch (error) {
-      console.error("Ranglijst:", error);
+      console.error("API:", error);
       return fail("unavailable", 503);
     }
   };

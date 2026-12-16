@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isWrappedPayload } from "./payload.ts";
 import { samplePayload } from "./sample.ts";
-import { computeStats, dutchTime } from "./stats.ts";
+import { computeStats } from "./stats.ts";
+import { dutchTime } from "./time.ts";
 import type { Receipt, WrappedPayload } from "./types.ts";
 
 const receipt = (date: string, extra: Partial<Receipt> = {}): Receipt => ({

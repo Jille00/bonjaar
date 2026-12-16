@@ -1,13 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { isWrappedPayload } from "@/lib/wrapped/payload";
+import { useMemo } from "react";
 import { computeStats } from "@/lib/wrapped/stats";
 import type { WrappedStats } from "@/lib/wrapped/types";
+import { useOwnReceipts, type OwnReceipts } from "./own-receipts";
 import { Story } from "./story";
 
 type State = { status: "waiting" | "missing" | "empty" | "invalid" } | { status: "ready"; stats: WrappedStats };
+
+function stateOf(receipts: OwnReceipts): State {
+  if (receipts.status !== "ready") return receipts;
+  const stats = computeStats(receipts.payload);
+  return stats ? { status: "ready", stats } : { status: "empty" };
+}
 
 const MESSAGES = {
   waiting: ["Je bonnen worden opgehaald", "Dit duurt maar even."],
@@ -25,29 +31,9 @@ const MESSAGES = {
   ],
 } as const;
 
-/** Waits for the extension's bridge script to hand over the receipts. They stay in this tab's memory. */
 export function OwnYear() {
-  const [state, setState] = useState<State>({ status: "waiting" });
-
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== window || event.origin !== window.location.origin) return;
-      if (event.data?.type !== "bonjaar:receipts") return;
-      if (!isWrappedPayload(event.data.payload)) return setState({ status: "invalid" });
-      const stats = computeStats(event.data.payload);
-      setState(stats ? { status: "ready", stats } : { status: "empty" });
-    };
-    window.addEventListener("message", onMessage);
-    window.postMessage({ type: "bonjaar:ready" }, window.location.origin);
-    const timeout = setTimeout(
-      () => setState((s) => (s.status === "waiting" ? { status: "missing" } : s)),
-      2500,
-    );
-    return () => {
-      window.removeEventListener("message", onMessage);
-      clearTimeout(timeout);
-    };
-  }, []);
+  const receipts = useOwnReceipts();
+  const state = useMemo(() => stateOf(receipts), [receipts]);
 
   if (state.status === "ready") return <Story stats={state.stats} />;
 

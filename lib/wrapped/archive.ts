@@ -1,4 +1,4 @@
-import { dutchTime } from "./stats.ts";
+import { dutchTime } from "./time.ts";
 import type { Receipt, WrappedPayload } from "./types.ts";
 
 /** The iPhone app saves the receipts of all years together. */

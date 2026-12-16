@@ -65,17 +65,9 @@ final class LeaderboardClient {
     /// Whoever has the key can change or remove the entry, so it stays on this phone.
     private struct Membership: Codable { let key: String; let id: String; let name: String }
     private struct Joined: Decodable { let id: String }
-    private struct Failure: Decodable { let problem: String }
-    private struct Reply: Decodable {}
 
     static let shared = LeaderboardClient()
 
-    private let address: URL = {
-        #if DEBUG
-        if let local = UserDefaults.standard.string(forKey: "site").flatMap(URL.init) { return local }
-        #endif
-        return URL(string: "https://bonjaar.vercel.app")!
-    }()
     private let storage = UserDefaults.standard
     private var membership: Membership? {
         didSet { storage.set(membership.flatMap { try? JSONEncoder().encode($0) }, forKey: "ranglijst") }
@@ -121,21 +113,11 @@ final class LeaderboardClient {
     private func call(
         _ method: String, path: String = "", query: [URLQueryItem] = [], body: [String: Any]? = nil
     ) async throws -> Data {
-        var request = URLRequest(url: address.appending(path: "api/ranglijst\(path)").appending(queryItems: query))
-        request.httpMethod = method
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "content-type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        do {
+            return try await Site.call(method, "ranglijst\(path)", query: query, body: body)
+        } catch {
+            throw LeaderboardProblem(code: error.code)
         }
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else {
-            throw LeaderboardProblem(code: "unavailable")
-        }
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            let problem = try? JSONDecoder().decode(Failure.self, from: data).problem
-            throw LeaderboardProblem(code: problem ?? "unavailable")
-        }
-        return data
     }
 }
 
@@ -350,9 +332,10 @@ struct LeaderboardView: View {
     }
 }
 
-private struct Pill: View {
+struct Pill: View {
     let title: String
     let isSelected: Bool
+    var fill = Color.melk.opacity(0.15)
     let action: () -> Void
 
     var body: some View {
@@ -361,7 +344,7 @@ private struct Pill: View {
                 .font(.headline)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
-                .background(isSelected ? Color.vla : Color.melk.opacity(0.15), in: .capsule)
+                .background(isSelected ? Color.vla : fill, in: .capsule)
                 .foregroundStyle(isSelected ? Color.aubergine : Color.melk)
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])

@@ -17,7 +17,7 @@
 > 2. Klik op het icoon van Bonjaar en kies ‘Maak mijn jaar’.
 > 3. Laat het tabblad open staan. Met 200 bonnen duurt het ongeveer een minuut.
 >
-> Je bonnen blijven in je browser. Ze worden niet naar ons of naar anderen gestuurd en verdwijnen als je Chrome afsluit.
+> Je bonnen blijven in je browser en verdwijnen als je Chrome afsluit. Op de site kun je er zelf voor kiezen om scores of prijzen te delen. Anders krijgen wij niets.
 >
 > Alleen aankopen waarbij je je Bonuskaart scande tellen mee. Online bestellingen zitten er nog niet in.
 >

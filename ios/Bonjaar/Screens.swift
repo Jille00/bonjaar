@@ -56,6 +56,7 @@ struct YearsView: View {
     @Environment(YearModel.self) private var model
     @State private var isClearing = false
     @State private var showsLeaderboard = false
+    @State private var showsPrices = false
 
     private let colors: [(Color, Color)] = [
         (.radijs, .melk), (.sla, .aubergine), (.mandarijn, .aubergine),
@@ -98,18 +99,11 @@ struct YearsView: View {
                         .background(color.0)
                 }
 
-                Button { showsLeaderboard = true } label: {
-                    HStack {
-                        Sign(text: "Ranglijst", size: 40, width: .condensed, maxLines: 1)
-                        Spacer()
-                        Image(systemName: "list.number").font(.title2.bold()).accessibilityHidden(true)
-                    }
-                    .padding(.horizontal, 24)
-                    .frame(minHeight: 80)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .background(Color.melk)
+                ExtraRow(title: "Prijzen", symbol: "chart.line.uptrend.xyaxis") { showsPrices = true }
+                    .foregroundStyle(Color.melk)
+                    .background(Color.aubergine)
+                ExtraRow(title: "Ranglijst", symbol: "list.number") { showsLeaderboard = true }
+                    .background(Color.melk)
 
                 VStack(spacing: 12) {
                     Button { model.openShop() } label: {
@@ -123,6 +117,7 @@ struct YearsView: View {
         .foregroundStyle(Color.aubergine)
         .background(Color.vla)
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(year: model.years.first?.year) }
+        .sheet(isPresented: $showsPrices) { PricesView(year: nil, isExample: false) }
         .alert("Alle bonnen wissen?", isPresented: $isClearing) {
             Button("Wis alle bonnen", role: .destructive) { model.clear() }
             Button("Bewaar ze", role: .cancel) {}
@@ -143,6 +138,26 @@ struct YearsView: View {
         if let date = model.updatedAt { parts.append("Bijgewerkt op \(Format.day(date)).") }
         parts.append("Je logt hiervoor opnieuw in.")
         return parts.joined(separator: " ")
+    }
+}
+
+private struct ExtraRow: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Sign(text: title, size: 40, width: .condensed, maxLines: 1)
+                Spacer()
+                Image(systemName: symbol).font(.title2.bold()).accessibilityHidden(true)
+            }
+            .padding(.horizontal, 24)
+            .frame(minHeight: 80)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }
 

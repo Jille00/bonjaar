@@ -1,6 +1,7 @@
+import { mayWrite, visitorOf } from "@/lib/database";
 import { cleanYear } from "@/lib/leaderboard/rules";
-import { mayWrite, readYear, saveEntry, visitorOf } from "@/lib/leaderboard/store";
-import { fail, guarded } from "@/lib/leaderboard/respond";
+import { readYear, saveEntry } from "@/lib/leaderboard/store";
+import { fail, guarded } from "@/lib/respond";
 
 /** Reports a name. Everyone counts once per name. */
 export const POST = guarded(async (request) => {

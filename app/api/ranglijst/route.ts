@@ -1,6 +1,7 @@
+import { idOf, mayWrite, visitorOf } from "@/lib/database";
 import { cleanName, cleanScores, cleanYear, isKey, isNameTaken, rank } from "@/lib/leaderboard/rules";
-import { idOf, mayWrite, readYear, removeEverywhere, saveEntry, visitorOf } from "@/lib/leaderboard/store";
-import { fail, guarded } from "@/lib/leaderboard/respond";
+import { readYear, removeEverywhere, saveEntry } from "@/lib/leaderboard/store";
+import { fail, guarded } from "@/lib/respond";
 
 /** In January people still look back at the year that just ended. */
 const defaultYear = () => new Date(Date.now() - 31 * 86_400_000).getUTCFullYear();

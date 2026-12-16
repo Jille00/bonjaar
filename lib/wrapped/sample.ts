@@ -19,13 +19,20 @@ const SHELF: [name: string, price: number, weight: number, category: string][] =
   ["Diepvriespizza", 3.69, 5, "Diepvries"],
 ];
 
-/** Prices from July onwards, for the products that changed. */
-const NEW_PRICES: Record<string, number> = {
-  "Filterkoffie": 8.29,
-  "Pure chocolade": 2.79,
-  "Griekse yoghurt": 2.49,
-  "Scharreleieren": 2.89,
+/** Price changes during the year: the day they start and the new price. */
+const NEW_PRICES: Record<string, [day: number, price: number][]> = {
+  "Halfvolle melk": [[60, 1.29], [245, 1.35]],
+  "Bananen": [[121, 1.45], [214, 1.39], [290, 1.49]],
+  "Filterkoffie": [[46, 7.99], [182, 8.29]],
+  "Pure chocolade": [[91, 2.49], [182, 2.79]],
+  "Griekse yoghurt": [[182, 2.49]],
+  "Scharreleieren": [[75, 3.35], [182, 2.89]],
+  "Tomatenblokjes": [[152, 0.85]],
+  "Volkoren bolletjes": [[270, 1.95]],
 };
+
+const priceOn = (day: number, name: string, price: number) =>
+  (NEW_PRICES[name] ?? []).reduce((current, [start, next]) => (day >= start ? next : current), price);
 
 const STORES: [street: string, city: string, postalCode: string, weight: number][] = [
   ["Händelstraat", "Utrecht", "3533GH", 62],
@@ -63,7 +70,7 @@ function makeReceipt(day: number, year: number, random: () => number, store: Sto
   for (let i = 0; i < 4 + Math.floor(random() * (weekend ? 14 : 7)); i++) {
     const index = pick(SHELF.map((item) => item[2]), random);
     const [name, oldPrice, , category] = SHELF[index];
-    const price = day > 181 ? (NEW_PRICES[name] ?? oldPrice) : oldPrice;
+    const price = priceOn(day, name, oldPrice);
     const line = products.get(index) ?? { id: index + 1, name, quantity: 0, amount: 0, category };
     line.quantity += 1;
     line.amount += price;
