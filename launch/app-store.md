@@ -1,6 +1,6 @@
 # App Store
 
-Texts for version 1.1. Version 1.0 was submitted without the page about prices. The screenshots in `app-store/` show made-up receipts and are still from 1.0.
+Texts for version 1.1. The screenshots in `app-store/` are from 1.1 and show made-up receipts and friends. The CBS line in the price chart is real.
 
 ## Nieuw in deze versie
 
