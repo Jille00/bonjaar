@@ -1,8 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Grocery, type GroceryKind } from "@/components/groceries";
-import { EXTENSION_URL } from "@/lib/site";
+import { APP_STORE_ID, APP_STORE_URL, EXTENSION_URL } from "@/lib/site";
 
 const ON_THE_BELT: GroceryKind[] = ["milk", "carrot", "bread", "can", "bottle", "cheese", "box", "jar", "divider"];
+
+/** Safari on an iPhone shows a banner with the app. */
+export const metadata: Metadata = { itunes: { appId: APP_STORE_ID } };
 
 export default function Home() {
   return (
@@ -17,12 +21,12 @@ export default function Home() {
             Zie wat je bij Albert Heijn het vaakst kocht, wanneer je ging en hoeveel korting je pakte.
           </p>
           <div className="flex flex-wrap items-center gap-x-8 gap-y-4 text-lg font-bold">
-            <Link href="/voorbeeld" className="rounded-full bg-aubergine px-7 py-4 text-melk">
+            <a href={APP_STORE_URL} className="rounded-full bg-aubergine px-7 py-4 text-melk">
+              Download in de App Store
+            </a>
+            <Link href="/voorbeeld" className="underline underline-offset-4">
               Bekijk het voorbeeld
             </Link>
-            <a href="#maken" className="underline underline-offset-4">
-              Maak die van jou
-            </a>
           </div>
         </div>
         <div className="belt flex h-36 items-end justify-between gap-6 overflow-hidden px-[6vw] pb-3">
@@ -34,9 +38,21 @@ export default function Home() {
 
       <section id="maken" className="bg-melk px-[6vw] py-24">
         <h2 className="sign text-[clamp(2.4rem,7vw,5.5rem)]">Maak die van jou</h2>
-        <ol className="mt-12 grid max-w-5xl gap-10 text-lg leading-snug md:grid-cols-3">
+        <h3 className="sign mt-12 text-4xl">Op je iPhone</h3>
+        <p className="mt-4 max-w-2xl text-lg leading-snug">
+          Download de app en log in bij Albert Heijn. Je ziet dan al je jaren, zolang je bonnen nog in je
+          account staan.
+        </p>
+        <a
+          href={APP_STORE_URL}
+          className="mt-6 inline-block rounded-full bg-aubergine px-7 py-4 text-lg font-bold text-melk"
+        >
+          Download in de App Store
+        </a>
+        <h3 className="sign mt-16 text-4xl">Op je computer</h3>
+        <ol className="mt-8 grid max-w-5xl gap-10 text-lg leading-snug md:grid-cols-3">
           <li>
-            <h3 className="sign text-3xl">1. Installeer</h3>
+            <h4 className="sign text-2xl">1. Installeer</h4>
             <p className="mt-3">
               {EXTENSION_URL ? (
                 <>
@@ -52,11 +68,11 @@ export default function Home() {
             </p>
           </li>
           <li>
-            <h3 className="sign text-3xl">2. Log in</h3>
+            <h4 className="sign text-2xl">2. Log in</h4>
             <p className="mt-3">Log in op ah.nl, zoals je altijd doet. Wij zien je wachtwoord niet.</p>
           </li>
           <li>
-            <h3 className="sign text-3xl">3. Maak je jaar</h3>
+            <h4 className="sign text-2xl">3. Maak je jaar</h4>
             <p className="mt-3">
               Klik in de extensie op ‘Maak mijn jaar’. Met 200 bonnen duurt dat ongeveer een minuut.
             </p>
@@ -66,14 +82,20 @@ export default function Home() {
 
       <section className="bg-spinazie px-[6vw] py-24 text-melk">
         <h2 className="sign max-w-[16ch] text-[clamp(2.4rem,7vw,5.5rem)]">
-          Je bonnen blijven in je browser
+          Je bonnen blijven bij jou
         </h2>
         <div className="mt-8 max-w-2xl space-y-4 text-lg leading-relaxed">
           <p>
+            De app bewaart je bonnen alleen op je telefoon, tot je ze wist. Wij krijgen ze niet.
+          </p>
+          <p>
             De extensie haalt je bonnen op met je eigen ah.nl-login en geeft ze door aan deze site, in
             je eigen browser. Daar rekenen we alles uit. We sturen je bonnen niet naar een server en
-            bewaren ze niet. Sluit je Chrome, dan zijn ze weg. Alleen als je daar zelf voor kiest, sturen
-            we iets door: je naam en vier scores voor een ranglijst, of de prijzen van je producten.
+            bewaren ze niet. Sluit je Chrome, dan zijn ze weg.
+          </p>
+          <p>
+            Alleen als je daar zelf voor kiest, sturen we iets door: je naam en vier scores voor een
+            ranglijst, of de prijzen van je producten.
           </p>
           <p>
             Alleen aankopen waarbij je je Bonuskaart scande tellen mee. Online bestellingen zitten er
