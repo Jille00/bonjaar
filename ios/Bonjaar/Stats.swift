@@ -24,6 +24,12 @@ struct WrappedStats: Decodable {
         let down: PriceChange?
     }
 
+    struct Choices: Decodable {
+        let bags: Double
+        let organicShare: Double
+        let goodScoreShare: Double?
+    }
+
     /// Pairs hold last year's number first and this year's second.
     struct Comparison: Decodable {
         let until: String
@@ -55,6 +61,7 @@ struct WrappedStats: Decodable {
     let savedShare: Double
     let stores: Stores?
     let prices: Prices?
+    let choices: Choices
     let comparison: Comparison?
     let persona: Persona
 }

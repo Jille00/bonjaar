@@ -71,6 +71,8 @@ final class YearModel {
         }
     }
 
+    func stats(for year: Int) -> WrappedStats? { (try? engine.stats(for: year, in: archive.receipts)) ?? nil }
+
     func openExample() {
         if let stats = engine.example() { stage = .story(stats, isExample: true) }
     }

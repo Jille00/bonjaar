@@ -127,6 +127,14 @@ export type WrappedStats = {
     up: PriceChange | null;
     down: PriceChange | null;
   } | null;
+  /** What the labels say about the groceries. */
+  choices: {
+    bags: number;
+    /** The part of the pieces that is organic. */
+    organicShare: number;
+    /** The part with Nutri-Score A or B, of the pieces that have a score. Null when too few have one. */
+    goodScoreShare: number | null;
+  };
   /** Null when last year is missing or incomplete. */
   comparison: YearComparison | null;
   persona: Persona;

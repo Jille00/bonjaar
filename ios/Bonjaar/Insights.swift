@@ -1,14 +1,14 @@
 import Charts
 import SwiftUI
 
-/// Everything someone bought, without a top five: every product, receipt, shelf and store.
+/// Everything someone bought. It opens on a short summary, and every line leads to the full list.
 struct InsightsView: View {
-    private enum Part: String, CaseIterable { case overview = "Overzicht", products = "Producten", receipts = "Bonnen" }
+    fileprivate enum Detail: String { case months, categories, products, labels, places, receipts }
 
     @Environment(YearModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var year: Int?
-    @State private var part = Part.overview
+    @State private var detail: Detail?
     @State private var insights: Insights?
     @State private var receipts: [SavedReceipt] = []
     @State private var isCalculated = false
@@ -16,50 +16,56 @@ struct InsightsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                HStack(alignment: .top) {
-                    Sign(text: "Mijn data", size: 64, width: .condensed, maxLines: 1, available: 260)
-                    Spacer()
-                    Button("Sluit") { dismiss() }.font(.headline).frame(minHeight: 44)
-                }
-                pickers
+                header
+                years
                 if let insights, insights.visits > 0 {
-                    switch part {
-                    case .overview: OverviewPart(insights: insights)
+                    switch detail {
+                    case nil: Summary(insights: insights) { detail = $0 }
                     case .products: ProductsPart(products: insights.products)
                     case .receipts: ReceiptsPart(receipts: receipts)
+                    case .some(let detail): DetailPart(insights: insights, detail: detail)
                     }
                 } else {
                     Note(isCalculated ? "Er zijn geen bonnen in deze periode." : "Je boodschappen worden geteld.")
                 }
             }
             .padding(24)
-            .id(year)
         }
+        // Every screen starts at the top.
+        .id("\(year ?? 0) \(detail?.rawValue ?? "")")
         .scrollDismissesKeyboard(.interactively)
         .foregroundStyle(Color.melk)
         .background(Color.bosbes)
         .task(id: year) { await load() }
     }
 
-    private var pickers: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if model.years.count > 1 {
-                ScrollView(.horizontal) {
-                    HStack {
-                        Pill(title: "Alle jaren", isSelected: year == nil) { year = nil }
-                        ForEach(model.years) { item in
-                            Pill(title: String(item.year), isSelected: year == item.year) { year = item.year }
-                        }
+    private var header: some View {
+        HStack(alignment: .top) {
+            if detail == nil {
+                Sign(text: "Mijn data", size: 64, width: .condensed, maxLines: 1, available: 260)
+            } else {
+                Button { detail = nil } label: {
+                    Label("Mijn data", systemImage: "chevron.left").font(.headline).frame(minHeight: 44)
+                }
+                .accessibilityLabel("Terug naar Mijn data")
+            }
+            Spacer()
+            Button("Sluit") { dismiss() }.font(.headline).frame(minHeight: 44)
+        }
+    }
+
+    @ViewBuilder private var years: some View {
+        if model.years.count > 1 {
+            ScrollView(.horizontal) {
+                HStack {
+                    Pill(title: "Alle jaren", isSelected: year == nil) { year = nil }
+                    ForEach(model.years) { item in
+                        Pill(title: String(item.year), isSelected: year == item.year) { year = item.year }
                     }
                 }
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
             }
-            HStack {
-                ForEach(Part.allCases, id: \.self) { item in
-                    Pill(title: item.rawValue, isSelected: part == item, fill: .aubergine) { part = item }
-                }
-            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
         }
     }
 
@@ -70,6 +76,73 @@ struct InsightsView: View {
         receipts = model.receipts(for: year)
         isCalculated = true
     }
+}
+
+/// A handful of numbers. Each one opens the list behind it.
+private struct Summary: View {
+    let insights: Insights
+    let open: (InsightsView.Detail) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 6) {
+                Sign(text: Format.euro(insights.spent, cents: false), size: 84)
+                Note("Uitgegeven op \(bonnen). Je kreeg \(Format.euro(insights.saved, cents: false)) korting.")
+            }
+            VStack(spacing: 0) {
+                if insights.months.count > 1, let top = insights.months.max(by: { $0.spent < $1.spent }) {
+                    row(.months, "Duurste maand", "\(Format.month(top.month).capitalizedFirst) · \(Format.euro(top.spent, cents: false))")
+                }
+                if let top = insights.categories.first {
+                    row(.categories, "Grootste schap", "\(top.name) · \(Format.percent(top.share))")
+                }
+                if let top = insights.products.first {
+                    row(.products, "Meest gekocht", "\(top.name) · \(Format.number(Int(top.quantity)))×")
+                }
+                if let organic = insights.organic {
+                    row(.labels, insights.nutriScore == nil ? "Biologisch en tasjes" : "Biologisch en Nutri-Score", labels(organic))
+                }
+                if let top = insights.stores.first {
+                    row(.places, "Winkels en merken", "\(top.street), \(top.city)")
+                }
+                row(.receipts, "Al je bonnen", bonnen.capitalizedFirst)
+            }
+            if !insights.detailed {
+                Text("Haal nieuwe bonnen op om ook de Nutri-Score, merken en verpakkingen van je producten te zien.")
+                    .font(.footnote)
+            }
+        }
+    }
+
+    private var bonnen: String { insights.visits == 1 ? "1 bon" : "\(Format.number(insights.visits)) bonnen" }
+
+    private func labels(_ organic: Insights.Organic) -> String {
+        guard let score = insights.nutriScore else { return "\(Format.percent(organic.share)) biologisch" }
+        let good = (score.shares["A"] ?? 0) + (score.shares["B"] ?? 0)
+        return "\(Format.percent(organic.share)) bio · \(Format.percent(good)) score A of B"
+    }
+
+    private func row(_ detail: InsightsView.Detail, _ label: String, _ value: String) -> some View {
+        Button { open(detail) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label).font(.subheadline.weight(.semibold)).opacity(0.85)
+                    Text(value).font(.title3.weight(.black)).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 12)
+                Image(systemName: "chevron.right").font(.headline).accessibilityHidden(true)
+            }
+            .padding(.vertical, 14)
+            .frame(minHeight: 64)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .top) { Color.melk.opacity(0.3).frame(height: 1) }
+    }
+}
+
+private extension String {
+    var capitalizedFirst: String { prefix(1).capitalized + dropFirst() }
 }
 
 /// White paper with a torn edge, like the other lists in the app.
@@ -101,26 +174,23 @@ private struct ShowMore: View {
     }
 }
 
-private struct OverviewPart: View {
+/// The full list behind one line of the summary.
+private struct DetailPart: View {
     let insights: Insights
+    let detail: InsightsView.Detail
     @State private var showsAllStores = false
     @State private var showsAllBrands = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
-            totals
-            if insights.months.count > 1 { months }
-            if !insights.categories.isEmpty { categories }
-            if !insights.brands.isEmpty { brands }
-            if !insights.stores.isEmpty { stores }
-            extras
-        }
-    }
-
-    private var totals: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Sign(text: Format.euro(insights.spent, cents: false), size: 84)
-            Note("Uitgegeven op \(insights.visits == 1 ? "1 bon" : "\(Format.number(insights.visits)) bonnen"), aan \(insights.products.count == 1 ? "1 product" : "\(Format.number(insights.products.count)) verschillende producten"). Je kreeg \(Format.euro(insights.saved, cents: false)) korting.")
+            switch detail {
+            case .months: months
+            case .categories: categories
+            case .places:
+                if !insights.stores.isEmpty { stores }
+                if !insights.brands.isEmpty { brands }
+            default: extras
+            }
         }
     }
 
@@ -235,7 +305,7 @@ private struct OverviewPart: View {
     private var extras: some View {
         let bags = Int(insights.bags.count)
         return VStack(alignment: .leading, spacing: 14) {
-            Sign(text: "Verder", size: 40, width: .condensed, maxLines: 1)
+            Sign(text: "Wat je koos", size: 40, width: .condensed, maxLines: 1)
             Paper(spacing: 22) {
                 Fact(
                     number: Format.number(bags), title: bags == 1 ? "tasje gekocht" : "tasjes gekocht",
@@ -253,9 +323,6 @@ private struct OverviewPart: View {
                 if insights.deposit > 0 {
                     Fact(number: Format.euro(insights.deposit, cents: false), title: "statiegeld betaald", detail: "Op flessen en blikjes.")
                 }
-            }
-            if !insights.detailed {
-                Note("Haal nieuwe bonnen op om ook de Nutri-Score, merken en verpakkingen van je producten te zien.")
             }
         }
     }
@@ -390,22 +457,23 @@ private struct ProductsPart: View {
     private func detail(_ product: Insights.Product) -> some View {
         let times = product.receipts == 1 ? "1 bon" : "\(Format.number(product.receipts)) bonnen"
         let facts = [
-            "Schap: \(product.category ?? "niet bekend")",
+            "Op \(times)",
+            "\(Format.fullDay(product.first)) tot \(Format.fullDay(product.last))",
+            product.category.map { "Schap: \($0)" },
             product.brand.map { "Merk: \($0)" },
             product.organic ? "Biologisch" : nil,
             product.nutriScore.map { "Nutri-Score \($0)" },
         ].compactMap { $0 }
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Op \(times), van \(Format.fullDay(product.first)) tot \(Format.fullDay(product.last)). Gemiddeld \(Format.euro(product.spent / max(1, product.quantity))) per keer.")
-            Text(facts.joined(separator: " · "))
             if !product.history.points.isEmpty {
-                Text("Prijs per \(product.history.unit)").font(.footnote.bold()).padding(.top, 4)
+                Text("Prijs per \(product.history.unit)").font(.footnote.bold())
+                HistoryView(points: product.history.points)
                 if product.history.approximate, let size = product.size {
-                    Text("Elk pak wordt gewogen en heeft zijn eigen prijs. De prijs per kilo is omgerekend met \(size), dus hij schommelt met het gewicht van je pak.")
+                    Text("Elk pak wordt gewogen. De prijs per kilo is omgerekend met \(size) en schommelt dus met je pak.")
                         .font(.footnote)
                 }
-                HistoryView(points: product.history.points)
             }
+            Text(facts.joined(separator: " · ")).font(.footnote)
         }
         .font(.subheadline)
         .fixedSize(horizontal: false, vertical: true)

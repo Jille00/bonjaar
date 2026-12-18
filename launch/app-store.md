@@ -36,7 +36,7 @@ ALLE JAREN
 Log in op de pagina van Albert Heijn en haal al je bonnen op. Daarna bekijk je ook eerdere jaren, zolang je bonnen nog in je account staan. Later haal je alleen de nieuwe op.
 
 RANGLIJST
-Doe mee als je wilt. Je kiest zelf een naam, en alleen die naam en vier scores komen op de lijst. Je bedragen, winkels en producten niet. Je haalt jezelf er altijd weer af.
+Doe mee als je wilt. Je kiest zelf een naam, en alleen die naam en zeven scores komen op de lijst. Je bedragen, winkels en producten niet. Je haalt jezelf er altijd weer af.
 
 PRIJZEN
 Volg wat een mandje van € 100 je door de jaren heen kost, per schap en per product. Deel je prijzen als je wilt, zonder naam, en zie samen met anderen hoe hard de boodschappen stijgen. De cijfers van het CBS staan ernaast.
@@ -74,7 +74,7 @@ PRICES
 "Bekijk alle prijzen" on the prices card opens a page with price changes. With their own receipts, people can tap "Deel ... prijzen" to share product names, categories, months and prices. Nothing is sent before that. The server only counts how often each price was shared, and shows it after at least three people shared it.
 
 LEADERBOARD (USER-CHOSEN NAMES)
-Joining is optional. Only a chosen display name and four scores are sent to our server. Names are filtered. Every name has a flag button to report it: it is hidden for the reporter at once, and for everyone after three reports. People can remove themselves with "Haal mij van de ranglijst". Contact details are behind "Privacy en contact".
+Joining is optional. Only a chosen display name and seven scores are sent to our server. Names are filtered. Every name has a flag button to report it: it is hidden for the reporter at once, and for everyone after three reports. People can remove themselves with "Haal mij van de ranglijst". Contact details are behind "Privacy en contact".
 
 GROUPS
 "Met vrienden" on the leaderboard makes a private group with a code, or joins one. The same name filter and flag button apply, and "Verlaat de groep" removes someone. Making or joining a group needs imported receipts.

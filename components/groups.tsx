@@ -75,7 +75,7 @@ function GroupForm({ stats, code, button, onJoined }: {
 
 const WhatIsShared = () => (
   <p className="max-w-2xl text-lg leading-snug font-medium">
-    Iedereen met de code ziet je naam en je vier scores. Open je de groep later opnieuw, dan werken we je scores bij.
+    Iedereen met de code ziet je naam en je zeven scores. Open je de groep later opnieuw, dan werken we je scores bij.
     Je staat er niet mee op de openbare ranglijst.
   </p>
 );

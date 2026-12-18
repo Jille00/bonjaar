@@ -59,7 +59,11 @@ export function JoinSlide({ stats, example }: { stats: WrappedStats; example: bo
             <dt className="font-bold">{BOARD_LABELS[board]}</dt>
             <dd>
               {mine?.[board] && <span className="sign block text-4xl sm:text-5xl">{mine[board]}e</span>}
-              <span className={mine ? "text-lg" : "sign text-2xl"}>{formatScore(board, scores[board])}</span>
+              <span className={mine ? "text-lg" : "sign text-2xl"}>
+                {board === "goodScoreShare" && stats.choices.goodScoreShare === null
+                  ? "Nog niet bekend"
+                  : formatScore(board, scores[board])}
+              </span>
             </dd>
           </div>
         ))}
@@ -67,7 +71,7 @@ export function JoinSlide({ stats, example }: { stats: WrappedStats; example: bo
       {!example && (
         <form onSubmit={onSubmit} className="flex max-w-xl flex-col gap-3">
           <label htmlFor="display-name" className="text-lg leading-snug font-medium">
-            Kies een naam voor op de ranglijst. Iedereen kan die naam en deze vier scores zien, dus gebruik
+            Kies een naam voor op de ranglijst. Iedereen kan die naam en deze zeven scores zien, dus gebruik
             liever niet je volledige naam.
           </label>
           <div className="flex flex-wrap gap-3">
