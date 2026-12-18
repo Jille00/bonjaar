@@ -4,10 +4,15 @@ import Foundation
 struct SavedReceipt: Codable, Identifiable {
     struct Product: Codable {
         let id: Int
-        let name: String
+        var name: String
         let quantity: Double
         let amount: Double
-        let category: String?
+        var category: String?
+        /// The pack, such as "ca. 275 g". The next three are missing on receipts from older versions.
+        var size: String?
+        var brand: String?
+        /// The webshop's labels, such as "ORGANIC". Nil until the product was looked up.
+        var icons: [String]?
     }
     struct Store: Codable {
         let street: String
@@ -20,7 +25,17 @@ struct SavedReceipt: Codable, Identifiable {
     let discount: Double
     /// Missing on receipts that were saved by the first version of the import.
     var store: Store?
-    let products: [Product]
+    var products: [Product]
+}
+
+/// What the webshop knows about one till product. Only the labels are set, to none, when it doesn't have it.
+struct ProductDetail: Decodable {
+    let id: Int
+    let name: String?
+    let category: String?
+    let size: String?
+    let brand: String?
+    let icons: [String]
 }
 
 /// All imported receipts, in one encrypted file on this phone. The file can only be read while
@@ -64,6 +79,36 @@ final class ReceiptArchive {
         }
         guard !missing.isEmpty else { return }
         for index in missing { contents.receipts[index].store = stores[contents.receipts[index].id] }
+        try save()
+    }
+
+    /// Products that were never looked up in the webshop, most bought first.
+    var productIds: [Int] {
+        var counts: [Int: Int] = [:]
+        for product in contents.receipts.flatMap(\.products) where product.id > 0 && product.icons == nil {
+            counts[product.id, default: 0] += 1
+        }
+        return counts.sorted { $0.value > $1.value }.map(\.key)
+    }
+
+    /// Fills in the details of products on receipts that were saved without them.
+    func addDetails(_ details: [ProductDetail]) throws {
+        let byId = Dictionary(details.map { ($0.id, $0) }) { first, _ in first }
+        guard !byId.isEmpty else { return }
+        for receipt in contents.receipts.indices {
+            for index in contents.receipts[receipt].products.indices {
+                guard let detail = byId[contents.receipts[receipt].products[index].id] else { continue }
+                var product = contents.receipts[receipt].products[index]
+                product.icons = detail.icons
+                if let name = detail.name {
+                    product.name = name
+                    product.category = detail.category ?? product.category
+                    product.size = detail.size
+                    product.brand = detail.brand
+                }
+                contents.receipts[receipt].products[index] = product
+            }
+        }
         try save()
     }
 

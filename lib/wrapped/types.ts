@@ -31,6 +31,11 @@ export type ReceiptProduct = {
   quantity: number;
   amount: number;
   category: string | null;
+  /** The pack, such as "ca. 275 g" or "per stuk". The next three are missing on older receipts. */
+  size?: string | null;
+  brand?: string | null;
+  /** The webshop's labels, such as "ORGANIC" and "NUTRISCORE_A". Empty for a product it doesn't have. */
+  icons?: string[];
 };
 
 export type PriceChange = { name: string; from: number; to: number };
@@ -132,7 +137,11 @@ export type OwnProduct = {
   name: string;
   /** The shelf, such as "Zuivel, eieren". */
   category: string | null;
+  size: string | null;
+  brand: string | null;
   organic: boolean;
+  /** "A" to "E". */
+  nutriScore: string | null;
   /** Products sold by weight count once per line on a receipt. */
   quantity: number;
   spent: number;
@@ -140,6 +149,13 @@ export type OwnProduct = {
   receipts: number;
   first: string;
   last: string;
+  /** The last known price of every month, oldest first. */
+  history: {
+    unit: "stuk" | "kilo" | "liter";
+    /** For packs that are weighed one by one: the price per kilo is worked out with the usual weight. */
+    approximate: boolean;
+    points: { month: string; cents: number }[];
+  };
 };
 
 /** All purchases of a period. See summarizePurchases. */
@@ -153,6 +169,8 @@ export type Insights = {
   categories: { name: string; spent: number; share: number }[];
   /** Spent on groceries without a known shelf. */
   uncategorized: number;
+  /** Biggest first. The share is of all groceries. */
+  brands: { name: string; spent: number; share: number }[];
   /** The store where most was spent first. */
   stores: { street: string; city: string; spent: number; visits: number }[];
   /** Most bought first. */
@@ -162,4 +180,8 @@ export type Insights = {
   deposit: number;
   /** Null without products. */
   organic: { products: number; share: number; spent: number; spentShare: number } | null;
+  /** The part of the pieces with each score, of those that have one. Null when none has. */
+  nutriScore: { products: number; shares: Record<"A" | "B" | "C" | "D" | "E", number> } | null;
+  /** False when no product has the webshop's details yet, so a new import would add them. */
+  detailed: boolean;
 };

@@ -104,16 +104,27 @@ struct Insights: Decodable {
     struct Month: Decodable { let month: String; let spent: Double; let visits: Int }
     struct Category: Decodable { let name: String; let spent: Double; let share: Double }
     struct Store: Decodable { let street: String; let city: String; let spent: Double; let visits: Int }
+    struct History: Decodable {
+        /// "stuk", "kilo" or "liter".
+        let unit: String
+        let approximate: Bool
+        let points: [ProductHistory.Point]
+    }
     struct Product: Decodable {
         let name: String
         let category: String?
+        let size: String?
+        let brand: String?
         let organic: Bool
+        let nutriScore: String?
         let quantity: Double
         let spent: Double
         let receipts: Int
         let first: String
         let last: String
+        let history: History
     }
+    struct NutriScore: Decodable { let products: Int; let shares: [String: Double] }
     struct Bags: Decodable { let count: Double; let spent: Double }
     struct Organic: Decodable { let products: Int; let share: Double; let spent: Double; let spentShare: Double }
 
@@ -123,11 +134,14 @@ struct Insights: Decodable {
     let months: [Month]
     let categories: [Category]
     let uncategorized: Double
+    let brands: [Category]
     let stores: [Store]
     let products: [Product]
     let bags: Bags
     let deposit: Double
     let organic: Organic?
+    let nutriScore: NutriScore?
+    let detailed: Bool
 }
 
 /// See YearSummary in lib/wrapped/archive.ts.

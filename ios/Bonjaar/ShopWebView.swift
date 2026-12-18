@@ -5,6 +5,8 @@ import WebKit
 struct ShopWebView: UIViewRepresentable {
     /// Receipts that the app already has, so that only new ones are read.
     let savedIds: [String]
+    /// Products on those receipts that were never looked up in the webshop.
+    let productIds: [Int]
     @Binding var host: String
     let onEvent: (CollectEvent) -> Void
 
@@ -91,11 +93,12 @@ struct ShopWebView: UIViewRepresentable {
                 throw CocoaError(.fileNoSuchFile)
             }
             let saved = String(decoding: try JSONEncoder().encode(parent.savedIds), as: UTF8.self)
+            let products = String(decoding: try JSONEncoder().encode(parent.productIds), as: UTF8.self)
             return """
             ((chrome) => {
             \(try String(contentsOf: file, encoding: .utf8))
             })({
-              storage: { local: { get: async () => ({ savedIds: \(saved) }) } },
+              storage: { local: { get: async () => ({ savedIds: \(saved), productIds: \(products) }) } },
               runtime: { sendMessage: (message) => webkit.messageHandlers.\(Self.channel).postMessage(message) },
             });
             0;
@@ -125,6 +128,11 @@ struct ShopWebView: UIViewRepresentable {
                 // Only the map needs these, so the import goes on without them.
                 if let stores: [String: SavedReceipt.Store] = decode(body["stores"]) {
                     parent.onEvent(.stores(stores))
+                }
+            case "products":
+                // Only Mijn data needs these, so the import goes on without them.
+                if let details: [ProductDetail] = decode(body["products"]) {
+                    parent.onEvent(.products(details))
                 }
             case "done":
                 let result = body["payload"] as? [String: Any]
