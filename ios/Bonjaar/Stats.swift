@@ -99,6 +99,37 @@ struct PricePoint: Decodable {
     }
 }
 
+/// See Insights in lib/wrapped/types.ts.
+struct Insights: Decodable {
+    struct Month: Decodable { let month: String; let spent: Double; let visits: Int }
+    struct Category: Decodable { let name: String; let spent: Double; let share: Double }
+    struct Store: Decodable { let street: String; let city: String; let spent: Double; let visits: Int }
+    struct Product: Decodable {
+        let name: String
+        let category: String?
+        let organic: Bool
+        let quantity: Double
+        let spent: Double
+        let receipts: Int
+        let first: String
+        let last: String
+    }
+    struct Bags: Decodable { let count: Double; let spent: Double }
+    struct Organic: Decodable { let products: Int; let share: Double; let spent: Double; let spentShare: Double }
+
+    let visits: Int
+    let spent: Double
+    let saved: Double
+    let months: [Month]
+    let categories: [Category]
+    let uncategorized: Double
+    let stores: [Store]
+    let products: [Product]
+    let bags: Bags
+    let deposit: Double
+    let organic: Organic?
+}
+
 /// See YearSummary in lib/wrapped/archive.ts.
 struct YearSummary: Decodable, Identifiable {
     let year: Int
@@ -146,6 +177,11 @@ final class StatsEngine {
 
     func productHistories(for year: Int?, in receipts: [SavedReceipt]) throws -> [ProductHistory] {
         try run(inPeriod("productHistories"), with: [json(receipts), year ?? 0])
+    }
+
+    /// Of one year, or of all years together.
+    func insights(for year: Int?, in receipts: [SavedReceipt]) throws -> Insights {
+        try run(inPeriod("summarizePurchases"), with: [json(receipts), year ?? 0])
     }
 
     private func inPeriod(_ function: String) -> String {
@@ -241,6 +277,18 @@ enum Format {
         let strategies = [true, false].map { Date.ISO8601FormatStyle(includingFractionalSeconds: $0) }
         guard let date = strategies.lazy.compactMap({ try? $0.parse(iso) }).first else { return "" }
         return day(date)
+    }
+
+    static func date(_ iso: String) -> Date? {
+        [true, false].lazy.compactMap { try? Date.ISO8601FormatStyle(includingFractionalSeconds: $0).parse(iso) }.first
+    }
+
+    /// Such as "12 maart 2026".
+    static func fullDay(_ iso: String) -> String {
+        guard let date = date(iso) else { return "" }
+        var style = Date.FormatStyle.dateTime.day().month(.wide).year().locale(dutch)
+        style.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
+        return date.formatted(style)
     }
 
     static func day(_ date: Date) -> String {
