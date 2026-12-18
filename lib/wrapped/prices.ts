@@ -26,6 +26,60 @@ const nextMonth = (month: string) => {
 const isPriced = (p: ReceiptProduct) =>
   p.id > 0 && p.quantity > 0 && p.amount > 0 && !NOT_GROCERIES.test(p.name);
 const centsOf = (p: ReceiptProduct) => Math.round((p.amount / p.quantity) * 100);
+/** Half a kilo of something says nothing about the price on the shelf. */
+const isPerPiece = (p: ReceiptProduct) => isPriced(p) && Number.isInteger(p.quantity);
+
+/** A price only explains another one when both are from about the same time. */
+const DEAL_WINDOW = 180 * DAY_MS;
+const MOST_IN_DEAL = 6;
+
+/**
+ * With a deal like "3 for 2.99", a receipt has one line for all three, with a quantity of 1. This
+ * gives such a line its real number of pieces, when the product cost exactly a part of it around then.
+ */
+export function countPieces(receipts: Receipt[]): Receipt[] {
+  const seen = new Map<number, { time: number; cents: number }[]>();
+  for (const receipt of receipts) {
+    const time = Date.parse(receipt.date);
+    for (const p of receipt.products) {
+      if (isPerPiece(p)) seen.set(p.id, [...(seen.get(p.id) ?? []), { time, cents: centsOf(p) }]);
+    }
+  }
+  return receipts.map((receipt) => {
+    const time = Date.parse(receipt.date);
+    const products = receipt.products.map((p) => {
+      if (!isPerPiece(p)) return p;
+      const cents = centsOf(p);
+      let pieces = 1;
+      for (const other of seen.get(p.id) ?? []) {
+        if (Math.abs(other.time - time) > DEAL_WINDOW || cents % other.cents !== 0) continue;
+        if (cents / other.cents <= MOST_IN_DEAL) pieces = Math.max(pieces, cents / other.cents);
+      }
+      return pieces > 1 ? { ...p, quantity: p.quantity * pieces } : p;
+    });
+    return { ...receipt, products };
+  });
+}
+
+const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
+
+/**
+ * The receipts from old to new, with only the lines that say something about a price. A price of
+ * more than double or less than half the usual one is another package or a deal, so it is left out.
+ */
+function pricedReceipts(receipts: Receipt[]): Receipt[] {
+  const counted = countPieces(receipts).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const prices = new Map<number, number[]>();
+  for (const p of counted.flatMap((r) => r.products)) {
+    if (isPerPiece(p)) prices.set(p.id, [...(prices.get(p.id) ?? []), centsOf(p)]);
+  }
+  const usual = new Map([...prices].map(([id, cents]) => [id, median(cents)]));
+  const isUsual = (p: ReceiptProduct) => {
+    const cents = usual.get(p.id);
+    return !cents || !isPerPiece(p) || (centsOf(p) <= cents * 2 && centsOf(p) * 2 >= cents);
+  };
+  return counted.map((r) => ({ ...r, products: r.products.filter((p) => isPriced(p) && isUsual(p)) }));
+}
 
 /**
  * Follows the cost of one basket from month to month, starting at 1. A product counts from the first
@@ -89,11 +143,10 @@ export function reportPrices(series: PriceSeries[], extra: number | null = null)
 export function comparePrices(receipts: Receipt[]): PriceReport | null {
   type History = PriceSeries & { prices: number[]; from: number; to: number; extra: number };
   const products = new Map<number, History>();
-  for (const receipt of [...receipts].sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
+  for (const receipt of pricedReceipts(receipts)) {
     const time = Date.parse(receipt.date);
     const month = dutchMonth(receipt.date);
     for (const p of receipt.products) {
-      if (!isPriced(p)) continue;
       const cents = centsOf(p);
       const entry = products.get(p.id) ?? {
         name: p.name, category: null, weight: 0, points: [], prices: [], from: time, to: time, extra: 0,
@@ -125,10 +178,10 @@ export function comparePrices(receipts: Receipt[]): PriceReport | null {
 /** Every product with a price per piece, most often bought first. */
 export function productHistories(receipts: Receipt[]): ProductHistory[] {
   const products = new Map<number, ProductHistory & { times: number }>();
-  for (const receipt of [...receipts].sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
+  for (const receipt of pricedReceipts(receipts)) {
     const month = dutchMonth(receipt.date);
     for (const p of receipt.products) {
-      if (!isPriced(p) || !Number.isInteger(p.quantity)) continue;
+      if (!isPerPiece(p)) continue;
       const entry = products.get(p.id) ?? { name: p.name, points: [], times: 0 };
       products.set(p.id, entry);
       entry.name = p.name;
@@ -168,12 +221,11 @@ export function alignOfficial(
  */
 export function pricesToShare(receipts: Receipt[], now: string): PricePoint[] {
   const points = new Map<string, PricePoint>();
-  for (const receipt of [...receipts].sort((a, b) => Date.parse(a.date) - Date.parse(b.date))) {
+  for (const receipt of pricedReceipts(receipts)) {
     const month = dutchMonth(receipt.date);
     if (month >= dutchMonth(now)) continue;
     for (const p of receipt.products) {
-      // Half a kilo of something says nothing about the price on the shelf.
-      if (!isPriced(p) || !Number.isInteger(p.quantity)) continue;
+      if (!isPerPiece(p)) continue;
       const category = p.category?.split("/")[0].trim() || null;
       points.set(`${month} ${p.id}`, { id: p.id, name: p.name, category, month, cents: centsOf(p) });
     }

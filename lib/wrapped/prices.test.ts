@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alignOfficial, comparePrices, pricesToShare, productHistories, reportPrices, type PriceSeries } from "./prices.ts";
+import { alignOfficial, comparePrices, countPieces, pricesToShare, productHistories, reportPrices, type PriceSeries } from "./prices.ts";
 import { samplePayload } from "./sample.ts";
 import type { Receipt } from "./types.ts";
 
@@ -80,4 +80,29 @@ test("remembers the price of every product, also when it was bought once", () =>
     { name: "P1", points: [{ month: "2026-01", cents: 100 }, { month: "2026-03", cents: 150 }] },
     { name: "P3", points: [{ month: "2026-01", cents: 500 }] },
   ]);
+});
+
+test("sees three pieces in one line of a deal, and leaves out a price that fits nothing", () => {
+  const steady = [line(2, 1), line(3, 1), line(4, 1), line(5, 1)];
+  const receipts = [
+    receipt("2024-09-10T12:00:00Z", [line(1, 1.35), ...steady]),
+    receipt("2026-09-10T12:00:00Z", [line(1, 1.49), ...steady]),
+    receipt("2026-10-10T12:00:00Z", [line(1, 1.49), ...steady]),
+    // "3 for 2.99": the receipt says 1 piece for 4.47.
+    receipt("2026-12-15T12:00:00Z", [line(1, 4.47), line(6, 9), ...steady]),
+    receipt("2026-12-20T12:00:00Z", [line(6, 2), line(6, 2)]),
+  ];
+  assert.deepEqual(countPieces(receipts)[3].products[0], line(1, 4.47, 3));
+  const avocado = comparePrices(receipts)?.items.find(({ name }) => name === "P1");
+  assert.deepEqual([avocado?.from, avocado?.to], [1.35, 1.49]);
+  const histories = productHistories(receipts);
+  assert.deepEqual(histories.find(({ name }) => name === "P1")?.points.map(({ cents }) => cents), [135, 149, 149, 149]);
+  // 9 is no whole number of times 2, and far from what this product costs otherwise.
+  assert.deepEqual(histories.find(({ name }) => name === "P6")?.points, [{ month: "2026-12", cents: 200 }]);
+  assert.deepEqual(pricesToShare(receipts, "2027-01-05T12:00:00Z").filter(({ id }) => id === 1 || id === 6).map(({ cents }) => cents), [135, 149, 149, 149, 200]);
+});
+
+test("a price from long ago doesn't turn a line into a deal", () => {
+  const receipts = [receipt("2024-01-10T12:00:00Z", [line(1, 1)]), receipt("2026-01-10T12:00:00Z", [line(1, 2)])];
+  assert.deepEqual(countPieces(receipts), receipts);
 });
