@@ -1,7 +1,12 @@
 import { countPieces, NOT_GROCERIES } from "./prices.ts";
-import { readable } from "./stats.ts";
 import { dutchMonth } from "./time.ts";
 import type { Insights, OwnProduct, Receipt, ReceiptProduct } from "./types.ts";
+
+/** Some receipts shout: "GROTE HOUTSTRAAT". */
+export const readable = (name: string) =>
+  name === name.toUpperCase()
+    ? name.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase())
+    : name;
 
 const BAG = /\btas(je)?\b|draagtas|big shopper/i;
 const DEPOSIT = /statiegeld/i;

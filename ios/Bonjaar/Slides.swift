@@ -91,7 +91,7 @@ struct SlideView: View {
             case .saved: ScrollingIfNeeded { saved }
             case .comparison: if let found = stats.comparison { ComparisonSlide(comparison: found, year: stats.year) }
             case .persona: ScrollingIfNeeded { persona }
-            case .leaderboard: LeaderboardSlide(stats: stats, isExample: isExample)
+            case .leaderboard: ScrollingIfNeeded { LeaderboardSlide(stats: stats, isExample: isExample) }
             case .share: ShareSlide(stats: stats)
             }
         }

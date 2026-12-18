@@ -19,11 +19,13 @@ struct StartView: View {
         VStack(alignment: .leading, spacing: 18) {
             Sign(text: "Bonjaar", size: 24, width: .expanded)
             Spacer(minLength: 0)
-            Sign(text: "Een jaar boodschappen op de band", size: 96)
+            Sign(text: "Een jaar boodschappen op de band", size: 80)
             if let problem = model.problem { ProblemNote(problem: problem) }
-            Text("Log één keer in bij Albert Heijn. Bonjaar leest dan al je kassabonnen: datums, winkels, bedragen, kortingen en producten. Ze worden alleen op deze telefoon bewaard. Je wachtwoord bewaren we niet.")
-                .font(.body.weight(.medium))
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 14) {
+                Step(number: 1, title: "Log in bij Albert Heijn", detail: "Dat doe je in deze app, op de site van Albert Heijn zelf. Je wachtwoord bewaren we niet.")
+                Step(number: 2, title: "Bonjaar leest je kassabonnen", detail: "Datums, winkels, bedragen, kortingen en producten. Dat duurt ongeveer een minuut.")
+                Step(number: 3, title: "Bekijk je jaar", detail: "Als verhaal, met je prijzen en alles wat je kocht. Je bonnen blijven op deze telefoon.")
+            }
             Spacer(minLength: 0)
             Button { model.openShop() } label: { MainButtonLabel(title: "Akkoord, haal mijn bonnen op") }
             Button("Bekijk het voorbeeld") { model.openExample() }
@@ -38,6 +40,30 @@ struct StartView: View {
             .frame(maxWidth: .infinity)
         }
         .padding(24)
+    }
+}
+
+/// One step of the explanation for people who open the app for the first time.
+private struct Step: View {
+    let number: Int
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Text(String(number))
+                .font(.title3.weight(.black))
+                .frame(width: 36, height: 36)
+                .background(Color.aubergine, in: .circle)
+                .foregroundStyle(Color.vla)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Stap \(number): \(title). \(detail)")
     }
 }
 
@@ -93,6 +119,8 @@ struct YearsView: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     Sign(text: "Kies een jaar", size: 64)
+                    Text("Tik op een jaar voor je jaaroverzicht. Daaronder vind je de rest.")
+                        .font(.body.weight(.medium))
                     if let problem = model.problem { ProblemNote(problem: problem) }
                     if !model.isComplete {
                         Text("Nog niet al je bonnen zijn opgehaald. Wat er is, kun je al bekijken.")
@@ -113,13 +141,13 @@ struct YearsView: View {
                         .background(color.0)
                 }
 
-                ExtraRow(title: "Prijzen", symbol: "chart.line.uptrend.xyaxis") { showsPrices = true }
+                ExtraRow(title: "Prijzen", detail: "Wat werd duurder en wat goedkoper", symbol: "chart.line.uptrend.xyaxis") { showsPrices = true }
                     .foregroundStyle(Color.melk)
                     .background(Color.aubergine)
-                ExtraRow(title: "Mijn data", symbol: "list.bullet.rectangle") { showsInsights = true }
+                ExtraRow(title: "Mijn data", detail: "Alles wat je kocht, per product en per bon", symbol: "list.bullet.rectangle") { showsInsights = true }
                     .foregroundStyle(Color.melk)
                     .background(Color.bosbes)
-                ExtraRow(title: "Ranglijst", symbol: "list.number") { showsLeaderboard = true }
+                ExtraRow(title: "Ranglijst", detail: "Vergelijk je scores met anderen", symbol: "list.number") { showsLeaderboard = true }
                     .background(Color.melk)
 
                 VStack(spacing: 12) {
@@ -133,7 +161,7 @@ struct YearsView: View {
         }
         .foregroundStyle(Color.aubergine)
         .background(Color.vla)
-        .sheet(isPresented: $showsLeaderboard) { LeaderboardView(year: model.years.first?.year) }
+        .sheet(isPresented: $showsLeaderboard) { HomeLeaderboard() }
         .sheet(isPresented: $showsInsights) { InsightsView() }
         .sheet(isPresented: $showsPrices) { PricesView(year: nil, isExample: false) }
         .alert("Alle bonnen wissen?", isPresented: $isClearing) {
@@ -159,21 +187,38 @@ struct YearsView: View {
     }
 }
 
+/// The leaderboard with the newest year at hand, so that people can also join from the home screen.
+private struct HomeLeaderboard: View {
+    @Environment(YearModel.self) private var model
+    @State private var latest: WrappedStats?
+
+    var body: some View {
+        LeaderboardView(year: model.years.first?.year, stats: latest)
+            .onAppear { latest = model.years.first.flatMap { model.stats(for: $0.year) } }
+    }
+}
+
 private struct ExtraRow: View {
     let title: String
+    let detail: String
     let symbol: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack {
-                Sign(text: title, size: 40, width: .condensed, maxLines: 1)
+                VStack(alignment: .leading, spacing: 4) {
+                    Sign(text: title, size: 40, width: .condensed, maxLines: 1)
+                    Text(detail).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
+                }
                 Spacer()
                 Image(systemName: symbol).font(.title2.bold()).accessibilityHidden(true)
             }
             .padding(.horizontal, 24)
+            .padding(.vertical, 14)
             .frame(minHeight: 80)
             .contentShape(.rect)
+            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
     }

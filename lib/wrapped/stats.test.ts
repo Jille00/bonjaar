@@ -119,3 +119,15 @@ test("compares prices and leaves out products sold by weight", () => {
   assert.ok(Math.abs((prices?.change ?? 0) + 0.1 / 5.6) < 1e-9);
   assert.equal(computeStats(payload(receipts.slice(0, 2)))?.prices, null);
 });
+
+test("counts bags and the organic share, and leaves out a Nutri-Score share of a few products", () => {
+  const payload = samplePayload();
+  payload.receipts[0].products.push(
+    { id: 900, name: "AH TASJE", quantity: 2, amount: 0.5, category: null },
+    { id: 901, name: "AH Biologisch Melk", quantity: 1, amount: 1.2, category: null, icons: ["NUTRISCORE_A"] },
+  );
+  const choices = computeStats(payload)?.choices;
+  assert.equal(choices?.bags, 2);
+  assert.ok(choices && choices.organicShare > 0 && choices.organicShare < 0.01);
+  assert.equal(choices?.goodScoreShare, null);
+});

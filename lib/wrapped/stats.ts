@@ -1,4 +1,5 @@
 import { compareYears } from "./comparison.ts";
+import { readable, summarizePurchases } from "./insights.ts";
 import { MAP_STORES } from "./netherlands.ts";
 import { comparePrices, countPieces, NOT_GROCERIES } from "./prices.ts";
 import { dutchTime } from "./time.ts";
@@ -9,6 +10,9 @@ const MONTHS = [
   "januari", "februari", "maart", "april", "mei", "juni",
   "juli", "augustus", "september", "oktober", "november", "december",
 ];
+
+/** With fewer products that have a Nutri-Score, the share with a good one is left out. */
+const MIN_SCORED = 10;
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const indexOfMax = (values: number[]) => values.indexOf(Math.max(...values));
@@ -51,12 +55,6 @@ function splitCategories(receipts: Receipt[]) {
     .sort((a, b) => b.share - a.share)
     .slice(0, 5);
 }
-
-/** Some receipts shout: "GROTE HOUTSTRAAT". */
-export const readable = (name: string) =>
-  name === name.toUpperCase()
-    ? name.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase())
-    : name;
 
 function countStores(receipts: Receipt[]): WrappedStats["stores"] {
   const visited = new Map<string, { street: string; city: string; visits: number }>();
@@ -184,6 +182,8 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
   const products = countProducts(countPieces(receipts));
   const share = (test: (t: (typeof times)[number]) => boolean) => times.filter(test).length / visits;
   const month = indexOfMax(months);
+  const bought = summarizePurchases(receipts);
+  const scored = bought.nutriScore;
 
   return {
     year: payload.year,
@@ -206,6 +206,12 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
     savedShare,
     stores: countStores(receipts),
     prices: summarizePrices(receipts),
+    choices: {
+      bags: bought.bags.count,
+      organicShare: bought.organic?.share ?? 0,
+      // A few products with a score say nothing about a whole year.
+      goodScoreShare: scored && scored.products >= MIN_SCORED ? scored.shares.A + scored.shares.B : null,
+    },
     comparison,
     persona: pickPersona({
       visitsPerWeek: visits / Math.max(1, days / 7),

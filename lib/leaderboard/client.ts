@@ -9,11 +9,18 @@ export const BOARD_LABELS: Record<Board, string> = {
   stores: "Winkels",
   savedShare: "Korting",
   uniqueProducts: "Producten",
+  goodScoreShare: "Nutri-Score",
+  organicShare: "Biologisch",
+  bags: "Tasjes",
 };
 
 export const formatScore = (board: Board, score: number) => {
-  if (board === "savedShare") return percent(score);
-  const unit = { visits: "keer", stores: score === 1 ? "winkel" : "winkels", uniqueProducts: score === 1 ? "soort" : "soorten" }[board];
+  if (board === "savedShare" || board === "organicShare") return percent(score);
+  if (board === "goodScoreShare") return `${percent(score)} A of B`;
+  const unit = {
+    visits: "keer", stores: score === 1 ? "winkel" : "winkels", uniqueProducts: score === 1 ? "soort" : "soorten",
+    bags: score === 1 ? "tasje" : "tasjes",
+  }[board];
   return `${score.toLocaleString("nl-NL")} ${unit}`;
 };
 

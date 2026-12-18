@@ -28,7 +28,7 @@ export default function PrivacyPage() {
         <p className="mt-8">
           Bonjaar maakt een jaaroverzicht van je kassabonnen. Dat gebeurt in je eigen browser of op je
           eigen telefoon. Wij krijgen je bonnen niet te zien. Alleen als je daar zelf voor kiest, krijgen
-          we iets: je gekozen naam en vier scores voor de ranglijst of een groep vrienden, of de prijzen van je producten.
+          we iets: je gekozen naam en zeven scores voor de ranglijst of een groep vrienden, of de prijzen van je producten.
         </p>
 
         <Part title="Wat de extensie leest">
@@ -71,8 +71,9 @@ export default function PrivacyPage() {
         <Part title="De ranglijst">
           <p>
             Meedoen is een keuze. Doe je mee, dan bewaren we de naam die je kiest en per jaar vier
-            scores: hoe vaak je aan de kassa stond, in hoeveel winkels, je kortingspercentage en het
-            aantal verschillende producten. Iedereen kan die zien. Je bedragen, je winkels en je
+            scores: hoe vaak je aan de kassa stond, in hoeveel winkels, je kortingspercentage, het
+            aantal verschillende producten, welk deel van je boodschappen Nutri-Score A of B heeft, welk deel
+            biologisch is en hoeveel tasjes je kocht. Iedereen kan die zien. Je bedragen, je winkels en je
             producten sturen we niet mee.
           </p>
           <p>
@@ -84,7 +85,7 @@ export default function PrivacyPage() {
         <Part title="Groepen met vrienden">
           <p>
             Maak je een groep of doe je mee met een code, dan bewaren we de naam van de groep, jouw naam daarin en
-            per jaar dezelfde vier scores. Iedereen met de code kan die zien. Open je de groep later opnieuw, dan
+            per jaar dezelfde zeven scores. Iedereen met de code kan die zien. Open je de groep later opnieuw, dan
             werken we je scores bij.
           </p>
           <p>

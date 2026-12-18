@@ -15,7 +15,7 @@ struct Leaderboard: Decodable {
 }
 
 enum Board: String, CaseIterable, Identifiable {
-    case visits, stores, savedShare, uniqueProducts
+    case visits, stores, savedShare, uniqueProducts, goodScoreShare, organicShare, bags
 
     var id: String { rawValue }
 
@@ -25,6 +25,9 @@ enum Board: String, CaseIterable, Identifiable {
         case .stores: "Winkels"
         case .savedShare: "Korting"
         case .uniqueProducts: "Producten"
+        case .goodScoreShare: "Nutri-Score"
+        case .organicShare: "Biologisch"
+        case .bags: "Tasjes"
         }
     }
 
@@ -33,8 +36,10 @@ enum Board: String, CaseIterable, Identifiable {
         return switch self {
         case .visits: "\(count) keer"
         case .stores: score == 1 ? "1 winkel" : "\(count) winkels"
-        case .savedShare: Format.percent(score)
+        case .savedShare, .organicShare: Format.percent(score)
         case .uniqueProducts: score == 1 ? "1 soort" : "\(count) soorten"
+        case .goodScoreShare: "\(Format.percent(score)) A of B"
+        case .bags: score == 1 ? "1 tasje" : "\(count) tasjes"
         }
     }
 
@@ -44,6 +49,9 @@ enum Board: String, CaseIterable, Identifiable {
         case .stores: Double(stats.stores?.count ?? 0)
         case .savedShare: stats.savedShare
         case .uniqueProducts: Double(stats.uniqueProducts)
+        case .goodScoreShare: stats.choices.goodScoreShare ?? 0
+        case .organicShare: stats.choices.organicShare
+        case .bags: stats.choices.bags
         }
     }
 }
@@ -71,7 +79,7 @@ struct LeaderboardProblem: LocalizedError {
     }
 }
 
-/// Talks to the leaderboard and the groups on the website. Only a chosen name and four scores are ever sent.
+/// Talks to the leaderboard and the groups on the website. Only a chosen name and seven scores are ever sent.
 @MainActor
 @Observable
 final class LeaderboardClient {
@@ -205,10 +213,15 @@ struct LeaderboardSlide: View {
     private let client = LeaderboardClient.shared
 
     var body: some View {
-        Sign(text: mine == nil ? "Hoe sta jij ervoor?" : "Je staat op de ranglijst", size: 72, maxLines: 2)
+        Sign(text: mine == nil ? "Hoe sta jij ervoor?" : "Je staat op de ranglijst", size: 60, maxLines: 2)
+        if isExample {
+            Note("Dit zijn de scores van het voorbeeld. Met je eigen bonnen kun je meedoen.")
+        } else if mine == nil {
+            Note("Dit zijn jouw scores. Je staat nog niet op de ranglijst: kies een naam om mee te doen, tegen iedereen of met vrienden.")
+        }
         ScoreGrid(stats: stats, mine: mine)
         Button { isOpen = true } label: {
-            MainButtonLabel(title: isExample || mine != nil ? "Bekijk de ranglijst" : "Doe mee")
+            MainButtonLabel(title: isExample ? "Bekijk de ranglijst" : mine != nil ? "Bekijk je plek" : "Kies een naam en doe mee")
         }
         .sheet(isPresented: $isOpen) {
             LeaderboardView(year: stats.year, stats: isExample ? nil : stats, isExample: isExample) { mine = $0 }
@@ -232,6 +245,8 @@ private struct ScoreGrid: View {
                     if let rank = mine?[board.rawValue] {
                         Text("\(rank)e").font(.system(size: 40, weight: .black))
                         Text(board.format(board.score(in: stats)))
+                    } else if board == .goodScoreShare, stats.choices.goodScoreShare == nil {
+                        Text("Nog niet bekend").font(.title3.weight(.black))
                     } else {
                         Text(board.format(board.score(in: stats))).font(.title2.weight(.black))
                     }
@@ -352,7 +367,10 @@ struct LeaderboardView: View {
 
     private func joinForm(_ stats: WrappedStats) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Kies een naam. Iedereen kan die zien, samen met je vier scores van \(String(stats.year)). Gebruik liever niet je volledige naam.")
+            if client.id == nil {
+                Sign(text: "Je doet nog niet mee", size: 40, width: .condensed, maxLines: 2)
+            }
+            Text("Kies een naam. Iedereen kan die zien, samen met je zeven scores van \(String(stats.year)). Gebruik liever niet je volledige naam.")
                 .font(.body.weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
             EntryField(prompt: "Je naam op de lijst", text: $name)
@@ -410,7 +428,7 @@ struct LeaderboardView: View {
                 let rows = (data.boards[board.rawValue] ?? []).filter { !client.reported.contains($0.id) }
                 if rows.isEmpty {
                     Text(source == .everyone
-                        ? "Nog niemand voor \(String(data.year)). Zet jezelf als eerste op de lijst vanuit je jaaroverzicht."
+                        ? "Nog niemand voor \(String(data.year)). Zet jezelf als eerste op de lijst."
                         : "Nog niemand in deze groep heeft scores van \(String(data.year)).")
                 }
                 ForEach(rows) { row in
@@ -521,7 +539,7 @@ private struct NewGroupView: View {
         VStack(alignment: .leading, spacing: 18) {
             Sign(text: "Wie van je vrienden wint?", size: 48, width: .condensed)
             if canJoin {
-                Text("Iedereen met de code ziet je naam en je vier scores per jaar. Open je de groep later opnieuw, dan werken we je scores bij. Je staat er niet mee op de openbare ranglijst.")
+                Text("Iedereen met de code ziet je naam en je zeven scores per jaar. Open je de groep later opnieuw, dan werken we je scores bij. Je staat er niet mee op de openbare ranglijst.")
                     .font(.body.weight(.medium))
                     .fixedSize(horizontal: false, vertical: true)
                 EntryField(prompt: "Jouw naam in de groep", text: $name)

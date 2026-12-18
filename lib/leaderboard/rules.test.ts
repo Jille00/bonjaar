@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanName, cleanScores, cleanYear, isNameTaken, rank, reportsFor, withReport, type Entry } from "./rules.ts";
 
-const scores = { visits: 10, stores: 2, savedShare: 0.1234, uniqueProducts: 50 };
+const scores = { visits: 10, stores: 2, savedShare: 0.1234, uniqueProducts: 50, goodScoreShare: 0.5678, organicShare: 0.1, bags: 3 };
 const entry = (name: string, visits: number, reporters: string[] = []): Entry => ({
   name, scores: { ...scores, visits }, reporters,
 });
@@ -17,6 +17,14 @@ test("cleans names and refuses the ones nobody wants to see", () => {
 
 test("refuses impossible scores", () => {
   assert.equal(cleanScores(scores)?.savedShare, 0.123);
+  assert.equal(cleanScores(scores)?.goodScoreShare, 0.568);
+  // Older apps only send the first four scores.
+  const { goodScoreShare, organicShare, bags, ...first } = scores;
+  assert.deepEqual(cleanScores(first), { ...first, savedShare: 0.123, goodScoreShare: 0, organicShare: 0, bags: 0 });
+  for (const bad of [{ bags: 1.5 }, { organicShare: 1.2 }, { goodScoreShare: -0.1 }, { bags: "3" }]) {
+    assert.equal(cleanScores({ ...scores, ...bad }), null, JSON.stringify(bad));
+  }
+  assert.ok(goodScoreShare + organicShare + bags > 0);
   for (const bad of [{ visits: 0 }, { visits: 9999 }, { visits: 1.5 }, { stores: 11 }, { savedShare: 0.95 }, { savedShare: NaN }, { uniqueProducts: "5" }]) {
     assert.equal(cleanScores({ ...scores, ...bad }), null, JSON.stringify(bad));
   }

@@ -94,7 +94,7 @@ export default function Home() {
             bewaren ze niet. Sluit je Chrome, dan zijn ze weg.
           </p>
           <p>
-            Alleen als je daar zelf voor kiest, sturen we iets door: je naam en vier scores voor een
+            Alleen als je daar zelf voor kiest, sturen we iets door: je naam en zeven scores voor een
             ranglijst, of de prijzen van je producten.
           </p>
           <p>

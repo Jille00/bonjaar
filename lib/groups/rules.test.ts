@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanCode, cleanYears, isNameInUse, rankGroup, type Group, type Member } from "./rules.ts";
 
-const scores = (visits: number) => ({ visits, stores: 1, savedShare: 0.1, uniqueProducts: 5 });
+const scores = (visits: number) => ({ visits, stores: 1, savedShare: 0.1, uniqueProducts: 5, goodScoreShare: 0.5, organicShare: 0.2, bags: 1 });
 
 test("reads codes the way people type them", () => {
   assert.equal(cleanCode("bcdf-ghjk"), "BCDFGHJK");

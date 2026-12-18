@@ -1,8 +1,12 @@
 import type { WrappedStats } from "../wrapped/types.ts";
 
 /** Amounts of money are left out on purpose: they are private, and spending more is no achievement. */
-export const BOARDS = ["visits", "stores", "savedShare", "uniqueProducts"] as const;
+export const BOARDS = ["visits", "stores", "savedShare", "uniqueProducts", "goodScoreShare", "organicShare", "bags"] as const;
 export type Board = (typeof BOARDS)[number];
+/** Added later, so older apps and entries don't have them. Without one, someone is not on that board. */
+const LATER: readonly Board[] = ["goodScoreShare", "organicShare", "bags"];
+const SHARES: readonly Board[] = ["savedShare", "goodScoreShare", "organicShare"];
+
 export type Scores = Record<Board, number>;
 
 /** What the database keeps. The id is a hash of the secret key that only the owner has. */
@@ -27,7 +31,9 @@ const SHOWN = 100;
 const REPORTS_TO_HIDE = 3;
 
 // The app and the browser calculate the scores themselves, so this only stops impossible ones.
-const LIMITS: Record<Board, number> = { visits: 1500, stores: 1000, savedShare: 0.8, uniqueProducts: 10_000 };
+const LIMITS: Record<Board, number> = {
+  visits: 1500, stores: 1000, savedShare: 0.8, uniqueProducts: 10_000, goodScoreShare: 1, organicShare: 1, bags: 3000,
+};
 
 const BLOCKED = [
   "kanker", "tering", "tyfus", "hoer", "kut", "neuk", "nazi", "hitler", "nikker", "nigger", "flikker",
@@ -41,6 +47,9 @@ export const pickScores = (stats: WrappedStats): Scores => ({
   stores: stats.stores?.count ?? 0,
   savedShare: stats.savedShare,
   uniqueProducts: stats.uniqueProducts,
+  goodScoreShare: stats.choices.goodScoreShare ?? 0,
+  organicShare: stats.choices.organicShare,
+  bags: stats.choices.bags,
 });
 
 /** Returns the cleaned name, or null when it can't be used. */
@@ -60,11 +69,11 @@ export function cleanScores(v: unknown): Scores | null {
   if (!isObject(v)) return null;
   const scores = {} as Scores;
   for (const board of BOARDS) {
-    const score = v[board];
+    const score = v[board] === undefined && LATER.includes(board) ? 0 : v[board];
     if (typeof score !== "number" || !(score >= 0 && score <= LIMITS[board])) return null;
-    if (board !== "savedShare" && !Number.isInteger(score)) return null;
+    if (!SHARES.includes(board) && !Number.isInteger(score)) return null;
     // Rounded, because nobody needs to know the exact share.
-    scores[board] = board === "savedShare" ? Math.round(score * 1000) / 1000 : score;
+    scores[board] = SHARES.includes(board) ? Math.round(score * 1000) / 1000 : score;
   }
   return scores.visits >= 1 && scores.stores <= scores.visits ? scores : null;
 }
