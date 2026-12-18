@@ -1,6 +1,6 @@
 import { compareYears } from "./comparison.ts";
 import { MAP_STORES } from "./netherlands.ts";
-import { comparePrices, NOT_GROCERIES } from "./prices.ts";
+import { comparePrices, countPieces, NOT_GROCERIES } from "./prices.ts";
 import { dutchTime } from "./time.ts";
 import type { Persona, PriceChange, Receipt, WrappedPayload, WrappedStats } from "./types.ts";
 
@@ -181,7 +181,7 @@ export function computeStats(payload: WrappedPayload): WrappedStats | null {
   const saved = sum(receipts.map((r) => Math.abs(r.discount)));
   const savedShare = spent + saved > 0 ? saved / (spent + saved) : 0;
   const biggest = receipts.reduce((a, b) => (b.total > a.total ? b : a));
-  const products = countProducts(receipts);
+  const products = countProducts(countPieces(receipts));
   const share = (test: (t: (typeof times)[number]) => boolean) => times.filter(test).length / visits;
   const month = indexOfMax(months);
 

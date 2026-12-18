@@ -107,15 +107,15 @@ test("compares prices and leaves out products sold by weight", () => {
   const line = (id: number, amount: number) => ({ id, name: `P${id}`, quantity: 1, amount, category: null });
   const receipts = months.map((month, i) => receipt(`2026-0${month}-10T12:00:00Z`, {
     products: [
-      line(1, i < 2 ? 1 : 1.5), line(2, i < 2 ? 2 : 1), line(3, 1), line(4, 1), line(5, 1),
+      line(1, i < 2 ? 1 : 1.5), line(2, i < 2 ? 1.6 : 1), line(3, 1), line(4, 1), line(5, 1),
       line(6, 3 + i * 0.37),
     ],
   }));
   const prices = computeStats(payload(receipts))?.prices;
   assert.equal(prices?.products, 5);
   assert.deepEqual(prices?.up, { name: "P1", from: 1, to: 1.5 });
-  assert.deepEqual(prices?.down, { name: "P2", from: 2, to: 1 });
-  // From 6 to 5.50 for the same basket.
-  assert.ok(Math.abs((prices?.change ?? 0) + 0.5 / 6) < 1e-9);
+  assert.deepEqual(prices?.down, { name: "P2", from: 1.6, to: 1 });
+  // From 5.60 to 5.50 for the same basket.
+  assert.ok(Math.abs((prices?.change ?? 0) + 0.1 / 5.6) < 1e-9);
   assert.equal(computeStats(payload(receipts.slice(0, 2)))?.prices, null);
 });
