@@ -10,6 +10,8 @@
   const PRODUCT_BATCH = 20;
   /** Looking up every product of a heavy shopper adds minutes and hardly changes the result. */
   const MAX_PRODUCTS = 400;
+  /** For receipts that the app saved before it knew about pack sizes and labels. */
+  const MAX_OLD_PRODUCTS = 1500;
   /** The app saves after every batch, so an interrupted import can continue later. */
   const RECEIPT_BATCH = 40;
   const PAUSE_MS = 200;
@@ -113,16 +115,11 @@
     });
 
   /**
-   * Replaces till names like "AH BIO BROC" with the webshop name, and adds the category.
-   * Products that were looked up before are taken from `known`.
+   * Looks up the webshop's details of till products: the full name, shelf, pack size, brand and
+   * labels such as the Nutri-Score. Products that were looked up before are in `known`, also the
+   * ones the webshop doesn't have, as null.
    */
-  async function nameProducts(receipts, onBatch, known = new Map()) {
-    const counts = new Map();
-    for (const { id, quantity } of receipts.flatMap((r) => r.products)) {
-      if (id > 0 && !known.has(id)) counts.set(id, (counts.get(id) ?? 0) + quantity);
-    }
-    const tillIds = [...counts].sort((a, b) => b[1] - a[1]).slice(0, MAX_PRODUCTS).map(([id]) => id);
-
+  async function lookUp(tillIds, known, onBatch = () => {}) {
     const webshopIds = new Map();
     for (const batch of chunks(tillIds, CONVERT_BATCH)) {
       const data = await query(aliases(batch, (id) => `productConvertId(sourceId: ${id})`));
@@ -132,17 +129,34 @@
 
     const batches = chunks([...webshopIds], PRODUCT_BATCH);
     for (const [done, batch] of batches.entries()) {
-      const data = await query(aliases(batch, ([, id]) => `product(id: ${id}) { title category }`));
+      const data = await query(
+        aliases(batch, ([, id]) => `product(id: ${id}) { title category salesUnitSize brand icons }`),
+      );
       batch.forEach(([tillId], i) => data[`a${i}`] && known.set(tillId, data[`a${i}`]));
       onBatch((done + 1) / batches.length);
       await pause(PAUSE_MS);
     }
+    for (const id of tillIds) if (!known.has(id)) known.set(id, null);
+  }
+
+  /** The details in the shape of a product on a receipt. Without a match only the labels are set, to none. */
+  const detailsOf = (match) => ({
+    ...(match?.title && { name: match.title }),
+    ...(match && { category: match.category || null, size: match.salesUnitSize || null, brand: match.brand || null }),
+    icons: Array.isArray(match?.icons) ? match.icons : [],
+  });
+
+  /** Replaces till names like "AH BIO BROC" with the webshop name, and adds the other details. */
+  async function nameProducts(receipts, onBatch, known = new Map()) {
+    const counts = new Map();
+    for (const { id, quantity } of receipts.flatMap((r) => r.products)) {
+      if (id > 0 && !known.has(id)) counts.set(id, (counts.get(id) ?? 0) + quantity);
+    }
+    const tillIds = [...counts].sort((a, b) => b[1] - a[1]).slice(0, MAX_PRODUCTS).map(([id]) => id);
+    await lookUp(tillIds, known, onBatch);
 
     for (const product of receipts.flatMap((r) => r.products)) {
-      const match = known.get(product.id);
-      if (!match) continue;
-      product.name = match.title || product.name;
-      product.category = match.category || null;
+      if (known.has(product.id)) Object.assign(product, detailsOf(known.get(product.id)));
     }
   }
 
@@ -192,7 +206,7 @@
   }
 
   /** For the iPhone app: every receipt that it doesn't have yet, newest first, in batches. */
-  async function collectNew(savedIds, onProgress, onBatch, onStores) {
+  async function collectNew(savedIds, productIds, onProgress, onBatch, onStores, onProducts) {
     const saved = new Set(savedIds);
     const list = await listReceipts();
     // Receipts that were saved before the app knew about stores get theirs from the list.
@@ -203,6 +217,17 @@
     const known = new Map();
     let missing = 0;
     let done = 0;
+
+    // Products on saved receipts that were never looked up, most bought first. A bonus, like the names.
+    const old = productIds.slice(0, MAX_OLD_PRODUCTS);
+    if (old.length > 0) {
+      await lookUp(old, known)
+        .then(() => onProducts(old.map((id) => ({ id, ...detailsOf(known.get(id)) }))))
+        .catch((error) => {
+          if (error.code === "blocked" || error.code === "login") throw error;
+          console.warn("Bonjaar: productgegevens ophalen mislukt", error);
+        });
+    }
 
     for (const items of chunks(wanted, RECEIPT_BATCH)) {
       const batch = [];
@@ -227,14 +252,16 @@
   const onProgress = (progress) => send({ type: "progress", progress });
 
   chrome.storage.local
-    .get(["year", "withPrevious", "savedIds"])
-    .then(({ year, withPrevious, savedIds }) =>
+    .get(["year", "withPrevious", "savedIds", "productIds"])
+    .then(({ year, withPrevious, savedIds, productIds }) =>
       savedIds
         ? collectNew(
             savedIds,
+            productIds ?? [],
             onProgress,
             (receipts) => send({ type: "batch", receipts }),
             (stores) => send({ type: "stores", stores }),
+            (products) => send({ type: "products", products }),
           )
         : collect(year, withPrevious, onProgress),
     )

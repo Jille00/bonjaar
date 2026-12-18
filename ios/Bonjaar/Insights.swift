@@ -10,7 +10,6 @@ struct InsightsView: View {
     @State private var year: Int?
     @State private var part = Part.overview
     @State private var insights: Insights?
-    @State private var histories: [String: [ProductHistory.Point]] = [:]
     @State private var receipts: [SavedReceipt] = []
     @State private var isCalculated = false
 
@@ -26,7 +25,7 @@ struct InsightsView: View {
                 if let insights, insights.visits > 0 {
                     switch part {
                     case .overview: OverviewPart(insights: insights)
-                    case .products: ProductsPart(products: insights.products, histories: histories)
+                    case .products: ProductsPart(products: insights.products)
                     case .receipts: ReceiptsPart(receipts: receipts)
                     }
                 } else {
@@ -69,7 +68,6 @@ struct InsightsView: View {
         await Task.yield()
         insights = model.insights(for: year)
         receipts = model.receipts(for: year)
-        histories = Dictionary(model.products(for: year).map { ($0.name, $0.points) }) { first, _ in first }
         isCalculated = true
     }
 }
@@ -106,12 +104,14 @@ private struct ShowMore: View {
 private struct OverviewPart: View {
     let insights: Insights
     @State private var showsAllStores = false
+    @State private var showsAllBrands = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
             totals
             if insights.months.count > 1 { months }
             if !insights.categories.isEmpty { categories }
+            if !insights.brands.isEmpty { brands }
             if !insights.stores.isEmpty { stores }
             extras
         }
@@ -185,6 +185,28 @@ private struct OverviewPart: View {
         }
     }
 
+    private var brands: some View {
+        let limit = 5
+        let list = showsAllBrands ? insights.brands : Array(insights.brands.prefix(limit))
+        return VStack(alignment: .leading, spacing: 14) {
+            Sign(text: "Per merk", size: 40, width: .condensed, maxLines: 1)
+            Paper {
+                ForEach(list, id: \.name) { brand in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(brand.name).font(.headline)
+                        Spacer(minLength: 12)
+                        Text("\(Format.euro(brand.spent, cents: false)) · \(Format.percent(brand.share))").monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if !showsAllBrands, insights.brands.count > limit {
+                    Button("Toon alle \(insights.brands.count)") { showsAllBrands = true }
+                        .font(.headline).underline().frame(minHeight: 44)
+                }
+            }
+        }
+    }
+
     private var stores: some View {
         let limit = 5
         let list = showsAllStores ? insights.stores : Array(insights.stores.prefix(limit))
@@ -224,12 +246,16 @@ private struct OverviewPart: View {
                         number: Format.percent(organic.share), title: "biologisch",
                         detail: organic.products == 0
                             ? "Geen enkel product had ‘bio’ of ‘biologisch’ in de naam."
-                            : "\(Format.products(organic.products)), samen \(Format.euro(organic.spent, cents: false)). Dat is \(Format.percent(organic.spentShare)) van je geld. Geteld op naam: alleen producten met ‘bio’ of ‘biologisch’ in de naam."
+                            : "\(Format.products(organic.products)), samen \(Format.euro(organic.spent, cents: false)). Dat is \(Format.percent(organic.spentShare)) van je geld. \(insights.detailed ? "Geteld met het keurmerk in de webwinkel, of met ‘bio’ in de naam." : "Geteld op naam: alleen producten met ‘bio’ of ‘biologisch’ in de naam.")"
                     )
                 }
+                if let score = insights.nutriScore { NutriScoreFact(score: score) }
                 if insights.deposit > 0 {
                     Fact(number: Format.euro(insights.deposit, cents: false), title: "statiegeld betaald", detail: "Op flessen en blikjes.")
                 }
+            }
+            if !insights.detailed {
+                Note("Haal nieuwe bonnen op om ook de Nutri-Score, merken en verpakkingen van je producten te zien.")
             }
         }
     }
@@ -252,13 +278,44 @@ private struct Fact: View {
     }
 }
 
+/// How much of what someone bought has each score.
+private struct NutriScoreFact: View {
+    private static let colors: [(String, Color)] = [
+        ("A", .spinazie), ("B", .sla), ("C", .vla), ("D", .mandarijn), ("E", .radijs),
+    ]
+    let score: Insights.NutriScore
+
+    var body: some View {
+        let good = (score.shares["A"] ?? 0) + (score.shares["B"] ?? 0)
+        VStack(alignment: .leading, spacing: 8) {
+            Fact(
+                number: Format.percent(good), title: "Nutri-Score A of B",
+                detail: "Van alles wat je kocht met een score. Dat zijn \(Format.products(score.products))."
+            )
+            ForEach(Self.colors, id: \.0) { letter, color in
+                let share = score.shares[letter] ?? 0
+                HStack(spacing: 8) {
+                    Text(letter).font(.headline).frame(width: 18, alignment: .leading)
+                    GeometryReader { space in
+                        Rectangle().fill(color).frame(width: max(2, space.size.width * share))
+                    }
+                    .frame(height: 14)
+                    Text(Format.percent(share)).monospacedDigit().frame(width: 48, alignment: .trailing)
+                }
+                .font(.subheadline)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Score \(letter): \(Format.percent(share))")
+            }
+        }
+    }
+}
+
 private struct ProductsPart: View {
     private enum Order: String, CaseIterable { case often = "Vaakst", spent = "Meeste geld", name = "A–Z" }
     private struct Row: Identifiable { let id: Int; let product: Insights.Product }
     private static let step = 40
 
     let products: [Insights.Product]
-    let histories: [String: [ProductHistory.Point]]
     @State private var query = ""
     @State private var order = Order.often
     @State private var open: Int?
@@ -267,7 +324,11 @@ private struct ProductsPart: View {
     private var rows: [Row] {
         let words = query.split(separator: " ")
         let found = products.enumerated()
-            .filter { item in words.allSatisfy { item.element.name.localizedStandardContains($0) } }
+            .filter { item in
+                words.allSatisfy {
+                    item.element.name.localizedStandardContains($0) || (item.element.brand ?? "").localizedStandardContains($0)
+                }
+            }
             .map { Row(id: $0.offset, product: $0.element) }
         switch order {
         case .often: return found
@@ -299,7 +360,11 @@ private struct ProductsPart: View {
                 ForEach(rows.prefix(shown)) { row in
                     Button { open = open == row.id ? nil : row.id } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(row.product.name).font(.headline).multilineTextAlignment(.leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.product.name).font(.headline)
+                                if let size = row.product.size { Text(size).font(.footnote) }
+                            }
+                            .multilineTextAlignment(.leading)
                             Spacer(minLength: 12)
                             Text("\(Format.number(Int(row.product.quantity)))×").font(.title3.weight(.black))
                             Text(Format.euro(row.product.spent)).frame(minWidth: 72, alignment: .trailing)
@@ -324,12 +389,22 @@ private struct ProductsPart: View {
 
     private func detail(_ product: Insights.Product) -> some View {
         let times = product.receipts == 1 ? "1 bon" : "\(Format.number(product.receipts)) bonnen"
+        let facts = [
+            "Schap: \(product.category ?? "niet bekend")",
+            product.brand.map { "Merk: \($0)" },
+            product.organic ? "Biologisch" : nil,
+            product.nutriScore.map { "Nutri-Score \($0)" },
+        ].compactMap { $0 }
         return VStack(alignment: .leading, spacing: 8) {
             Text("Op \(times), van \(Format.fullDay(product.first)) tot \(Format.fullDay(product.last)). Gemiddeld \(Format.euro(product.spent / max(1, product.quantity))) per keer.")
-            Text("Schap: \(product.category ?? "niet bekend")\(product.organic ? " · biologisch" : "")")
-            if let points = histories[product.name] {
-                Text("Prijs per stuk").font(.footnote.bold()).padding(.top, 4)
-                HistoryView(points: points)
+            Text(facts.joined(separator: " · "))
+            if !product.history.points.isEmpty {
+                Text("Prijs per \(product.history.unit)").font(.footnote.bold()).padding(.top, 4)
+                if product.history.approximate, let size = product.size {
+                    Text("Elk pak wordt gewogen en heeft zijn eigen prijs. De prijs per kilo is omgerekend met \(size), dus hij schommelt met het gewicht van je pak.")
+                        .font(.footnote)
+                }
+                HistoryView(points: product.history.points)
             }
         }
         .font(.subheadline)

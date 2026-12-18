@@ -19,6 +19,7 @@ enum CollectEvent {
     case progress(Double)
     case batch([SavedReceipt])
     case stores([String: SavedReceipt.Store])
+    case products([ProductDetail])
     case failed(CollectProblem)
     case done(missing: Int)
 }
@@ -44,6 +45,7 @@ final class YearModel {
     private let engine = StatsEngine()
 
     var savedIds: [String] { archive.receipts.map(\.id) }
+    var productIds: [Int] { archive.productIds }
     var isComplete: Bool { archive.isComplete }
     var updatedAt: Date? { archive.updatedAt }
     var missing: Int { archive.missing }
@@ -140,6 +142,8 @@ final class YearModel {
             }
         case .stores(let stores):
             do { try archive.addStores(stores) } catch { finish(with: .storage) }
+        case .products(let details):
+            do { try archive.addDetails(details) } catch { finish(with: .storage) }
         case .failed(let problem):
             finish(with: problem)
         case .done(let missing):

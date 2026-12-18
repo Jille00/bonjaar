@@ -225,7 +225,7 @@ struct ShopScreen: View {
 
             ZStack {
                 // Stays on screen underneath: the script runs in this page.
-                ShopWebView(savedIds: model.savedIds, host: $host) { model.report($0) }
+                ShopWebView(savedIds: model.savedIds, productIds: model.productIds, host: $host) { model.report($0) }
                 if let progress = model.progress {
                     ProgressScreen(progress: progress)
                 }
