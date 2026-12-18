@@ -67,6 +67,7 @@ struct YearsView: View {
     @State private var isClearing = false
     @State private var showsLeaderboard = false
     @State private var showsPrices = false
+    @State private var showsInsights = false
 
     private let colors: [(Color, Color)] = [
         (.radijs, .melk), (.sla, .aubergine), (.mandarijn, .aubergine),
@@ -115,6 +116,9 @@ struct YearsView: View {
                 ExtraRow(title: "Prijzen", symbol: "chart.line.uptrend.xyaxis") { showsPrices = true }
                     .foregroundStyle(Color.melk)
                     .background(Color.aubergine)
+                ExtraRow(title: "Mijn data", symbol: "list.bullet.rectangle") { showsInsights = true }
+                    .foregroundStyle(Color.melk)
+                    .background(Color.bosbes)
                 ExtraRow(title: "Ranglijst", symbol: "list.number") { showsLeaderboard = true }
                     .background(Color.melk)
 
@@ -130,6 +134,7 @@ struct YearsView: View {
         .foregroundStyle(Color.aubergine)
         .background(Color.vla)
         .sheet(isPresented: $showsLeaderboard) { LeaderboardView(year: model.years.first?.year) }
+        .sheet(isPresented: $showsInsights) { InsightsView() }
         .sheet(isPresented: $showsPrices) { PricesView(year: nil, isExample: false) }
         .alert("Alle bonnen wissen?", isPresented: $isClearing) {
             Button("Wis alle bonnen", role: .destructive) { model.clear() }

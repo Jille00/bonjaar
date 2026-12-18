@@ -126,3 +126,40 @@ export type WrappedStats = {
   comparison: YearComparison | null;
   persona: Persona;
 };
+
+/** One product with everything someone bought of it in a period. */
+export type OwnProduct = {
+  name: string;
+  /** The shelf, such as "Zuivel, eieren". */
+  category: string | null;
+  organic: boolean;
+  /** Products sold by weight count once per line on a receipt. */
+  quantity: number;
+  spent: number;
+  /** On how many receipts it was. */
+  receipts: number;
+  first: string;
+  last: string;
+};
+
+/** All purchases of a period. See summarizePurchases. */
+export type Insights = {
+  visits: number;
+  spent: number;
+  saved: number;
+  /** Oldest first. Months without a visit are left out. */
+  months: { month: string; spent: number; visits: number }[];
+  /** Biggest first. The share is of all groceries, also those without a known shelf. */
+  categories: { name: string; spent: number; share: number }[];
+  /** Spent on groceries without a known shelf. */
+  uncategorized: number;
+  /** The store where most was spent first. */
+  stores: { street: string; city: string; spent: number; visits: number }[];
+  /** Most bought first. */
+  products: OwnProduct[];
+  bags: { count: number; spent: number };
+  /** Deposit paid on bottles and cans. */
+  deposit: number;
+  /** Null without products. */
+  organic: { products: number; share: number; spent: number; spentShare: number } | null;
+};

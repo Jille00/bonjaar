@@ -53,7 +53,7 @@ function splitCategories(receipts: Receipt[]) {
 }
 
 /** Some receipts shout: "GROTE HOUTSTRAAT". */
-const readable = (name: string) =>
+export const readable = (name: string) =>
   name === name.toUpperCase()
     ? name.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase())
     : name;

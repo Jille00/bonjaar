@@ -79,6 +79,19 @@ final class YearModel {
         (try? engine.productHistories(for: year, in: archive.receipts)) ?? []
     }
 
+    func insights(for year: Int?) -> Insights? { try? engine.insights(for: year, in: archive.receipts) }
+
+    /// Newest first.
+    func receipts(for year: Int?) -> [SavedReceipt] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
+        return archive.receipts
+            .compactMap { receipt in Format.date(receipt.date).map { (receipt, $0) } }
+            .filter { year == nil || calendar.component(.year, from: $0.1) == year }
+            .sorted { $0.1 > $1.1 }
+            .map(\.0)
+    }
+
     func examplePrices() -> PriceReport? { engine.examplePrices() }
 
     func exampleProducts() -> [ProductHistory] { engine.exampleProducts() }

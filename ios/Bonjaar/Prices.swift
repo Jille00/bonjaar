@@ -406,7 +406,7 @@ private struct ProductSearch: View {
     }
 }
 
-private struct HistoryView: View {
+struct HistoryView: View {
     let points: [ProductHistory.Point]
 
     var body: some View {

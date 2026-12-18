@@ -14,7 +14,7 @@ const info = { info: { author: "xcode", version: 1 } };
 writeFileSync(join(catalog, "Contents.json"), JSON.stringify(info));
 
 // JavaScriptCore runs plain scripts, so the module syntax goes. The files only import types and each other.
-const script = ["time", "prices", "comparison", "netherlands", "stats", "sample", "archive"]
+const script = ["time", "prices", "comparison", "netherlands", "stats", "sample", "archive", "insights"]
   .map((name) => stripTypeScriptTypes(readFileSync(join(root, `lib/wrapped/${name}.ts`), "utf8")))
   .join("\n")
   // All files share one scope in the app, so imports from each other can go too.
