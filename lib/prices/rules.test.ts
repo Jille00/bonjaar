@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanPoints, fieldOf, reportShared, type Counts } from "./rules.ts";
+import { cleanPoints, fieldOf, MAX_PER_MONTH, reportShared, type Counts } from "./rules.ts";
 
 const now = new Date("2026-12-16T12:00:00Z");
 const point = (extra: object = {}) => ({ id: 1, name: "Halfvolle melk", category: "Zuivel, eieren", month: "2026-03", cents: 129, ...extra });
@@ -45,4 +45,9 @@ test("a made-up price or name loses from what most people saw", () => {
   const { points, ...item } = report!.items[0];
   assert.deepEqual(item, { name: "Product 5", from: 1, to: 1.1, since: "2026-01", until: "2026-06" });
   assert.deepEqual(points, [{ month: "2026-01", cents: 100 }, { month: "2026-06", cents: 110 }]);
+});
+
+test("keeps at most a month's worth of products per month", () => {
+  const many = (month: string) => Array.from({ length: MAX_PER_MONTH + 10 }, (_, i) => point({ id: i + 1, month }));
+  assert.equal(cleanPoints([...many("2026-03"), ...many("2026-04")], 2026, now)?.length, 2 * MAX_PER_MONTH);
 });

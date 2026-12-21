@@ -8,10 +8,8 @@
   const PAGE_SIZE = 100;
   const CONVERT_BATCH = 50;
   const PRODUCT_BATCH = 20;
-  /** Looking up every product of a heavy shopper adds minutes and hardly changes the result. */
-  const MAX_PRODUCTS = 400;
-  /** For receipts that the app saved before it knew about pack sizes and labels. */
-  const MAX_OLD_PRODUCTS = 1500;
+  /** Covers nearly everyone, so that the extension and the app get the same scores. */
+  const MAX_PRODUCTS = 1500;
   /** The app saves after every batch, so an interrupted import can continue later. */
   const RECEIPT_BATCH = 40;
   const PAUSE_MS = 200;
@@ -62,7 +60,8 @@
       if (!data.posReceiptsPage) throw new CollectError(data.failed || offset > 0 ? "unavailable" : "login");
       const page = data.posReceiptsPage.posReceipts ?? [];
       // A new receipt moves the others along, so one can be on two pages.
-      for (const receipt of page) all.set(receipt.id, receipt);
+      // Without a readable date it can't be in any year.
+      for (const receipt of page) if (!Number.isNaN(Date.parse(receipt.dateTime))) all.set(receipt.id, receipt);
       if (page.length < PAGE_SIZE) return [...all.values()];
       await pause(PAUSE_MS);
     }
@@ -219,7 +218,7 @@
     let done = 0;
 
     // Products on saved receipts that were never looked up, most bought first. A bonus, like the names.
-    const old = productIds.slice(0, MAX_OLD_PRODUCTS);
+    const old = productIds.slice(0, MAX_PRODUCTS);
     if (old.length > 0) {
       await lookUp(old, known)
         .then(() => onProducts(old.map((id) => ({ id, ...detailsOf(known.get(id)) }))))
@@ -234,7 +233,11 @@
       for (const item of items) {
         const receipt = await readOrSkip(item);
         if (receipt) batch.push({ id: item.id, ...receipt });
-        else missing += 1;
+        else {
+          // Like above, the visit and the amount still count. The app asks for it again next time.
+          batch.push({ id: item.id, ...withoutDetails(item), isPartial: true });
+          missing += 1;
+        }
         if (tooManyMissing(missing, wanted.length)) throw new CollectError("unavailable");
         done += 1;
         onProgress(done / wanted.length);

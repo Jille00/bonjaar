@@ -14,6 +14,8 @@ export const MIN_PEOPLE = 3;
 /** Long enough to say something about a price change. */
 const MIN_MONTHS_APART = 3;
 const MAX_POINTS = 12_000;
+/** Nobody buys this many different products in a month. */
+export const MAX_PER_MONTH = 500;
 const FIRST_YEAR = 2015;
 
 const BLOCKED = /(?<!\p{L})(kanker|tering|tyfus|hoer|kut|neuk|nazi|hitler|nikker|nigger|flikker|mongool|fuck|cunt|porno|verkracht)|www\.|http|\.(nl|com|net|org)(?!\p{L})/iu;
@@ -33,6 +35,7 @@ export function cleanPoints(v: unknown, year: number, now = new Date()): PricePo
   if (!Array.isArray(v) || v.length > MAX_POINTS) return null;
   const current = dutchMonth(now.toISOString());
   const points = new Map<string, PricePoint>();
+  const perMonth = new Map<string, number>();
   for (const item of v) {
     if (!isObject(item)) continue;
     const { id, month, cents } = item;
@@ -41,7 +44,13 @@ export function cleanPoints(v: unknown, year: number, now = new Date()): PricePo
     if (typeof cents !== "number" || !Number.isInteger(cents) || cents < 1 || cents > 20_000) continue;
     if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
     if (Number(month.slice(0, 4)) !== year || month >= current) continue;
-    points.set(`${id} ${month}`, { id, name, category: cleanText(item.category, 60), month, cents });
+    const key = `${id} ${month}`;
+    if (!points.has(key)) {
+      const count = perMonth.get(month) ?? 0;
+      if (count >= MAX_PER_MONTH) continue;
+      perMonth.set(month, count + 1);
+    }
+    points.set(key, { id, name, category: cleanText(item.category, 60), month, cents });
   }
   return points.size > 0 ? [...points.values()] : null;
 }

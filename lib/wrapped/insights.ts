@@ -136,7 +136,7 @@ export function summarizePurchases(receipts: Receipt[]): Insights {
   const withScore = SCORES.reduce((all, letter) => all + scored[letter], 0);
   const list = [...products.values()];
   const biggestFirst = (amounts: Map<string, number>) =>
-    [...amounts].map(([name, spent]) => ({ name, spent, share: spent / groceries })).sort((a, b) => b.spent - a.spent);
+    [...amounts].map(([name, spent]) => ({ name, spent, share: groceries > 0 ? spent / groceries : 0 })).sort((a, b) => b.spent - a.spent);
   return {
     visits: receipts.length,
     spent: receipts.reduce((all, r) => all + r.total, 0),

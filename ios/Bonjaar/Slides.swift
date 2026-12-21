@@ -257,7 +257,7 @@ private struct ComparisonSlide: View {
     }
 
     private var rows: [(label: String, pair: [Double]?, format: (Double) -> String)] {
-        let count = { (value: Double) in Format.number(Int(value)) }
+        let count = { (value: Double) in Format.number(Format.whole(value)) }
         return [
             ("Bezoeken", comparison.visits, count),
             ("Uitgegeven", comparison.spent, { Format.euro($0, cents: false) }),
@@ -402,6 +402,12 @@ private struct PriceTag: View {
 private struct HourChart: View {
     let hours: [Int]
 
+    private var description: String {
+        let text = "Aantal bezoeken per uur van de dag."
+        guard let most = hours.max(), most > 0, let hour = hours.firstIndex(of: most) else { return text }
+        return "\(text) Het vaakst om \(hour) uur: \(Format.number(most)) keer."
+    }
+
     var body: some View {
         // Opening hours, or wider for someone who shops outside of them.
         let first = min(7, hours.firstIndex { $0 > 0 } ?? 7)
@@ -424,7 +430,7 @@ private struct HourChart: View {
         }
         .frame(height: 230)
         .accessibilityElement()
-        .accessibilityLabel("Aantal bezoeken per uur van de dag")
+        .accessibilityLabel(description)
     }
 }
 
@@ -449,7 +455,7 @@ private struct TopProducts: View {
                         }
                         .frame(maxHeight: .infinity)
                     }
-                    Text("\(Format.number(Int(product.quantity)))×")
+                    Text("\(Format.number(Format.whole(product.quantity)))×")
                         .font(.title3.weight(.black))
                         .fixedSize()
                         .frame(minWidth: 56, alignment: .trailing)
@@ -510,7 +516,7 @@ private struct ReceiptPaper: View {
 
 struct TornPaper: Shape {
     func path(in rect: CGRect) -> Path {
-        let teeth = max(1, Int(rect.width / 20))
+        let teeth = max(1, Format.whole(rect.width / 20))
         let step = rect.width / CGFloat(teeth)
         let edge = rect.maxY - step / 2
         return Path { path in

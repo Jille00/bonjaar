@@ -53,6 +53,8 @@ private struct Step: View {
         HStack(alignment: .top, spacing: 14) {
             Text(String(number))
                 .font(.title3.weight(.black))
+                .minimumScaleFactor(0.5)
+                .padding(4)
                 .frame(width: 36, height: 36)
                 .background(Color.aubergine, in: .circle)
                 .foregroundStyle(Color.vla)
@@ -70,7 +72,7 @@ private struct Step: View {
 /// The page also says how to reach us, for example about a name on the leaderboard.
 struct PrivacyLink: View {
     var body: some View {
-        Link("Privacy en contact", destination: URL(string: "https://bonjaar.vercel.app/privacy")!)
+        Link("Privacy en contact", destination: Site.address.appending(path: "privacy"))
     }
 }
 
@@ -168,7 +170,7 @@ struct YearsView: View {
             Button("Wis alle bonnen", role: .destructive) { model.clear() }
             Button("Bewaar ze", role: .cancel) {}
         } message: {
-            Text("Ze verdwijnen van deze telefoon. Sta je op de ranglijst, dan blijf je daar staan tot je jezelf eraf haalt. Bij Albert Heijn verandert er niets, dus je kunt ze later opnieuw ophalen.")
+            Text("Ze verdwijnen van deze telefoon. Sta je op de ranglijst of in een groep, dan blijf je daar staan tot je jezelf eraf haalt. Bij Albert Heijn verandert er niets, dus je kunt ze later opnieuw ophalen.")
         }
     }
 
@@ -194,7 +196,7 @@ private struct HomeLeaderboard: View {
 
     var body: some View {
         LeaderboardView(year: model.years.first?.year, stats: latest)
-            .onAppear { latest = model.years.first.flatMap { model.stats(for: $0.year) } }
+            .task { if let year = model.years.first?.year { latest = await model.stats(for: year) } }
     }
 }
 
@@ -257,7 +259,7 @@ struct ShopScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Stop") { model.goHome() }.fontWeight(.bold)
+                Button("Stop") { model.goHome() }.fontWeight(.bold).frame(minWidth: 44, minHeight: 44, alignment: .leading)
                 Spacer()
                 // Shown so that people can check where they enter their password.
                 Label(host.isEmpty ? "Laden" : host, systemImage: "lock.fill")
@@ -271,6 +273,7 @@ struct ShopScreen: View {
             ZStack {
                 // Stays on screen underneath: the script runs in this page.
                 ShopWebView(savedIds: model.savedIds, productIds: model.productIds, host: $host) { model.report($0) }
+                    .accessibilityHidden(model.progress != nil)
                 if let progress = model.progress {
                     ProgressScreen(progress: progress)
                 }

@@ -9,7 +9,7 @@ import { cleanCode, type GroupBoard } from "@/lib/groups/rules";
 import {
   BOARD_LABELS, BOARDS, formatScore, join, leave, loadLeaderboard, membership, report, reportedIds,
 } from "@/lib/leaderboard/client";
-import { pickScores, type Board, type Leaderboard, type Row } from "@/lib/leaderboard/rules";
+import { cleanYear, pickScores, type Board, type Leaderboard, type Row } from "@/lib/leaderboard/rules";
 import { computeStats } from "@/lib/wrapped/stats";
 import type { WrappedStats } from "@/lib/wrapped/types";
 import { GroupHeader, NewGroup } from "./groups";
@@ -135,7 +135,7 @@ export function LeaderboardView() {
     const code = cleanCode(params.get("groep"));
     return params.get("groep") === "nieuw" ? { kind: "new" } : code ? { kind: "group", code } : PUBLIC;
   });
-  const [year, setYear] = useState(() => Number(params.get("jaar")) || defaultYear());
+  const [year, setYear] = useState(() => cleanYear(params.get("jaar")) ?? defaultYear());
   const [data, setData] = useState<Leaderboard | GroupBoard>();
   const [board, setBoard] = useState<Board>("visits");
   const [hidden, setHidden] = useState(reportedIds);
@@ -171,6 +171,9 @@ export function LeaderboardView() {
   }, [view, year, stats]);
 
   const latest = new Date().getFullYear();
+  const recent = [latest, latest - 1, latest - 2];
+  // The address can ask for an older year, which should then be visible as the selected one.
+  const years = recent.includes(year) ? recent : [...recent, year];
   const group = data && "group" in data ? data.group : null;
   const groups = myGroups();
   const myId = view.kind === "group" ? myPlaceIn(view.code)?.id : membership()?.id;
@@ -212,7 +215,7 @@ export function LeaderboardView() {
       {view.kind !== "new" && (
         <>
           <div className="mt-8 flex flex-wrap gap-2" role="group" aria-label="Jaar">
-            {[latest, latest - 1, latest - 2].map((item) => (
+            {years.map((item) => (
               <button key={item} type="button" aria-pressed={year === item} onClick={() => show(view, item)} className={pill(year === item)}>
                 {item}
               </button>

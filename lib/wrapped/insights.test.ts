@@ -96,3 +96,8 @@ test("uses the webshop's labels, brand and pack size", () => {
   assert.equal(summarizePurchases(receipts).detailed, false);
   assert.equal(summarizePurchases(receipts).nutriScore, null);
 });
+
+test("has no share of nothing", () => {
+  const free = summarizePurchases([receipt("2026-01-10T10:00:00Z", 0, [line(1, "Proefpakje", 0, 1, "Koffie")])]);
+  assert.equal(free.categories[0].share, 0);
+});
