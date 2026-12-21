@@ -1,7 +1,10 @@
-import { claimName, idOf, mayRead, mayWrite, visitorOf } from "@/lib/database";
+import { claimName, idOf, mayRead, mayWrite, visitorOf, withinLimit } from "@/lib/database";
 import { cleanName, cleanScores, cleanYear, isKey, isNameTaken, rank, reportsFor } from "@/lib/leaderboard/rules";
 import { readYear, removeEverywhere, updateEntry } from "@/lib/leaderboard/store";
 import { fail, guarded } from "@/lib/respond";
+
+/** Per internet connection. People who already take part can always update their scores. */
+const NEW_ENTRIES_PER_DAY = 10;
 
 /** In January people still look back at the year that just ended. */
 const defaultYear = () => new Date(Date.now() - 31 * 86_400_000).getUTCFullYear();
@@ -12,8 +15,10 @@ export const GET = guarded(async (request) => {
   const year = cleanYear(params.get("year") ?? defaultYear());
   if (year === null) return fail("invalid", 400);
   if (!(await mayRead(visitorOf(request)))) return fail("busy", 429);
-  return Response.json(rank(await readYear(year), year, params.get("id") ?? undefined), {
-    headers: { "cache-control": "no-store" },
+  const id = params.get("id") ?? undefined;
+  return Response.json(rank(await readYear(year), year, id), {
+    // Without an id it's the same for everyone, so a busy moment doesn't read the whole year every time.
+    headers: { "cache-control": id ? "no-store" : "public, max-age=0, s-maxage=30" },
   });
 });
 
@@ -25,12 +30,14 @@ export const POST = guarded(async (request) => {
   if (year === null || !scores || !isKey(body?.key)) return fail("invalid", 400);
   const name = cleanName(body.name);
   if (!name) return fail("name", 400);
-  if (!(await mayWrite(visitorOf(request)))) return fail("busy", 429);
+  const visitor = visitorOf(request);
+  if (!(await mayWrite(visitor))) return fail("busy", 429);
 
   const id = idOf(body.key);
   if (!(await claimName(`ranglijst:${year}`, name, id))) return fail("taken", 409);
   const entries = await readYear(year);
   if (isNameTaken(entries, name, id)) return fail("taken", 409);
+  if (!entries.has(id) && !(await withinLimit("deelnemers", visitor, NEW_ENTRIES_PER_DAY, 24))) return fail("busy", 429);
   const entry = await updateEntry(year, id, (current) => ({ name, scores, ...reportsFor(current, name) }));
   if (!entry) return fail("unavailable", 503);
   return Response.json({ id, ...rank(entries.set(id, entry), year, id) });

@@ -26,6 +26,8 @@ struct SavedReceipt: Codable, Identifiable {
     /// Missing on receipts that were saved by the first version of the import.
     var store: Store?
     var products: [Product]
+    /// Set when the products and the discount couldn't be loaded. The next import tries again.
+    var isPartial: Bool?
 }
 
 /// What the webshop knows about one till product. Only the labels are set, to none, when it doesn't have it.
@@ -51,8 +53,17 @@ final class ReceiptArchive {
         var missing: Int?
     }
 
-    private var contents: Contents
+    struct LockedError: Error {}
+
+    private var contents = Contents()
     private let file: URL
+    /// True when there is a file that can't be opened now, such as before the first unlock after a
+    /// restart. Nothing is saved until it can, because that would replace the file.
+    private(set) var isLocked = false
+    /// True when the file was opened but made no sense. It's kept next to the new one.
+    private(set) var isDamaged = false
+    /// Goes up with every change.
+    private(set) var version = 0
 
     var receipts: [SavedReceipt] { contents.receipts }
     var isComplete: Bool { contents.isComplete }
@@ -61,15 +72,54 @@ final class ReceiptArchive {
 
     init(folder: URL = .applicationSupportDirectory) {
         file = folder.appending(path: "receipts.json")
-        contents = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Contents.self, from: $0) }
-            ?? Contents()
+        load()
     }
 
-    func add(_ batch: [SavedReceipt]) throws {
-        let saved = Set(contents.receipts.map(\.id))
-        contents.receipts += batch.filter { !saved.contains($0.id) }
+    /// Call again when `isLocked`.
+    func load() {
+        isLocked = false
+        let data: Data
+        do {
+            data = try Data(contentsOf: file)
+        } catch CocoaError.fileReadNoSuchFile {
+            return
+        } catch {
+            isLocked = true
+            return
+        }
+        if let saved = try? JSONDecoder().decode(Contents.self, from: data) {
+            contents = saved
+            version += 1
+            return
+        }
+        isDamaged = true
+        do {
+            let aside = file.deletingLastPathComponent().appending(path: "\(Self.damaged)\(UUID().uuidString).json")
+            try FileManager.default.moveItem(at: file, to: aside)
+        } catch {
+            isLocked = true
+        }
+    }
+
+    private static let damaged = "receipts-damaged-"
+
+    /// Returns how many receipts are new. A receipt that was saved without its products gets replaced.
+    @discardableResult
+    func add(_ batch: [SavedReceipt]) throws -> Int {
+        var positions = Dictionary(contents.receipts.enumerated().map { ($1.id, $0) }) { first, _ in first }
+        var added = 0
+        for receipt in batch {
+            if let index = positions[receipt.id] {
+                if contents.receipts[index].isPartial == true { contents.receipts[index] = receipt }
+            } else {
+                positions[receipt.id] = contents.receipts.count
+                contents.receipts.append(receipt)
+                added += 1
+            }
+        }
         contents.isComplete = false
         try save()
+        return added
     }
 
     /// Fills in the stores of receipts that were saved without one.
@@ -125,10 +175,20 @@ final class ReceiptArchive {
         } catch CocoaError.fileNoSuchFile {
             // Nothing was saved yet.
         }
+        let folder = file.deletingLastPathComponent()
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path())) ?? []
+        where name.hasPrefix(Self.damaged) {
+            try FileManager.default.removeItem(at: folder.appending(path: name))
+        }
         contents = Contents()
+        isLocked = false
+        isDamaged = false
+        version += 1
     }
 
     private func save() throws {
+        guard !isLocked else { throw LockedError() }
+        version += 1
         try FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true
         )

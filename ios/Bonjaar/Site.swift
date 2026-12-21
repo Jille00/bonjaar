@@ -7,17 +7,22 @@ struct SiteProblem: Error { let code: String }
 enum Site {
     private struct Failure: Decodable { let problem: String }
 
-    private static let address: URL = {
+    /// The public address, also for links that people share.
+    static let address = URL(string: "https://bonjaar.vercel.app")!
+
+    /// Can be a local website while developing.
+    private static let server: URL = {
         #if DEBUG
         if let local = UserDefaults.standard.string(forKey: "site").flatMap(URL.init) { return local }
         #endif
-        return URL(string: "https://bonjaar.vercel.app")!
+        return address
     }()
 
     static func call(
         _ method: String, _ path: String, query: [URLQueryItem] = [], body: [String: Any]? = nil
     ) async throws(SiteProblem) -> Data {
-        var request = URLRequest(url: address.appending(path: "api/\(path)").appending(queryItems: query))
+        let url = server.appending(path: "api/\(path)")
+        var request = URLRequest(url: query.isEmpty ? url : url.appending(queryItems: query), timeoutInterval: 20)
         request.httpMethod = method
         request.cachePolicy = .reloadIgnoringLocalCacheData
         if let body {

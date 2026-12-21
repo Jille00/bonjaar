@@ -26,7 +26,7 @@ struct InsightsView: View {
                     case .some(let detail): DetailPart(insights: insights, detail: detail)
                     }
                 } else {
-                    Note(isCalculated ? "Er zijn geen bonnen in deze periode." : "Je boodschappen worden geteld.")
+                    Note(!isCalculated ? "Je boodschappen worden geteld." : insights == nil ? CollectProblem.statistics.message : "Er zijn geen bonnen in deze periode.")
                 }
             }
             .padding(24)
@@ -70,9 +70,10 @@ struct InsightsView: View {
     }
 
     private func load() async {
-        // Takes a moment with many receipts, so that the screen can show up first.
-        await Task.yield()
-        insights = model.insights(for: year)
+        let found = await model.insights(for: year)
+        // Another year was picked in the meantime.
+        guard !Task.isCancelled else { return }
+        insights = found
         receipts = model.receipts(for: year)
         isCalculated = true
     }
@@ -97,7 +98,7 @@ private struct Summary: View {
                     row(.categories, "Grootste schap", "\(top.name) · \(Format.percent(top.share))")
                 }
                 if let top = insights.products.first {
-                    row(.products, "Meest gekocht", "\(top.name) · \(Format.number(Int(top.quantity)))×")
+                    row(.products, "Meest gekocht", "\(top.name) · \(Format.number(Format.whole(top.quantity)))×")
                 }
                 if let organic = insights.organic {
                     row(.labels, insights.nutriScore == nil ? "Biologisch en tasjes" : "Biologisch en Nutri-Score", labels(organic))
@@ -303,7 +304,7 @@ private struct DetailPart: View {
     }
 
     private var extras: some View {
-        let bags = Int(insights.bags.count)
+        let bags = Format.whole(insights.bags.count)
         return VStack(alignment: .leading, spacing: 14) {
             Sign(text: "Wat je koos", size: 40, width: .condensed, maxLines: 1)
             Paper(spacing: 22) {
@@ -433,7 +434,7 @@ private struct ProductsPart: View {
                             }
                             .multilineTextAlignment(.leading)
                             Spacer(minLength: 12)
-                            Text("\(Format.number(Int(row.product.quantity)))×").font(.title3.weight(.black))
+                            Text("\(Format.number(Format.whole(row.product.quantity)))×").font(.title3.weight(.black))
                             Text(Format.euro(row.product.spent)).frame(minWidth: 72, alignment: .trailing)
                         }
                         .monospacedDigit()
@@ -545,6 +546,6 @@ private struct ReceiptsPart: View {
 
     /// Loose products have a weight in kilos.
     private func amount(_ quantity: Double) -> String {
-        quantity == quantity.rounded() ? "\(Int(quantity))×" : "\(quantity.formatted(.number.precision(.fractionLength(0...3)).locale(Locale(identifier: "nl_NL")))) kg"
+        quantity == quantity.rounded() ? "\(Format.whole(quantity))×" : "\(quantity.formatted(.number.precision(.fractionLength(0...3)).locale(Locale(identifier: "nl_NL")))) kg"
     }
 }

@@ -1,5 +1,7 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 
+const TIMEOUT_MS = 10_000;
+
 /** One command to Upstash Redis, over HTTP. */
 export async function redis<Result>(...command: (string | number)[]): Promise<Result> {
   const { KV_REST_API_URL: url, KV_REST_API_TOKEN: token } = process.env;
@@ -8,6 +10,7 @@ export async function redis<Result>(...command: (string | number)[]): Promise<Re
     method: "POST",
     headers: { authorization: `Bearer ${token}` },
     body: JSON.stringify(command),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`The database answered ${response.status}`);
   return (await response.json()).result;
@@ -45,10 +48,23 @@ export async function updateField<Value>(
 export const idOf = (key: string) =>
   createHash("sha256").update(key.toLowerCase()).digest("hex").slice(0, 20);
 
+/**
+ * The part of an IP address that belongs to one connection. With IPv6 that is the first half: every
+ * connection has billions of addresses, so counting those separately would limit nobody.
+ */
+export function networkOf(ip: string) {
+  const old = /^::ffff:(\d+(?:\.\d+){3})$/i.exec(ip);
+  if (old) return old[1];
+  if (!ip.includes(":")) return ip;
+  const [start, end] = ip.split("::").map((part) => (part ? part.split(":") : []));
+  const groups = end ? [...start, ...Array<string>(Math.max(0, 8 - start.length - end.length)).fill("0"), ...end] : start;
+  return groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(":");
+}
+
 /** A stand-in for the visitor's IP address, which itself is never saved. */
 export const visitorOf = (request: Request) =>
   createHmac("sha256", process.env.KV_REST_API_TOKEN ?? "")
-    .update(request.headers.get("x-real-ip") ?? "")
+    .update(networkOf(request.headers.get("x-real-ip") ?? ""))
     .digest("hex")
     .slice(0, 20);
 

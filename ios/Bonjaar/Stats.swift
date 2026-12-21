@@ -161,10 +161,13 @@ struct YearSummary: Decodable, Identifiable {
     var id: Int { year }
 }
 
-/// Runs the website's own statistics code, so both always show the same numbers.
-@MainActor
-final class StatsEngine {
+/// Runs the website's own statistics code, so both always show the same numbers. An actor, because the
+/// calculations take a moment with many receipts and would keep the screen waiting.
+actor StatsEngine {
     struct ScriptError: Error {}
+
+    /// The version of the receipts that the script has now.
+    private var version: Int?
 
     private lazy var context: JSContext? = {
         guard let file = Bundle.main.url(forResource: "wrapped", withExtension: "js"),
@@ -172,19 +175,24 @@ final class StatsEngine {
         else { return nil }
         let context = JSContext()
         context?.evaluateScript(script)
-        return context
+        return context?.exception == nil ? context : nil
     }()
 
-    /// Returns nil when there are no receipts for the year.
-    func stats(for year: Int, in receipts: [SavedReceipt]) throws -> WrappedStats? {
-        try run(
-            "(json, year) => JSON.stringify(computeStats(payloadForYear(JSON.parse(json), year)))",
-            with: [json(receipts), year]
-        )
+    /// Hands over the receipts that everything below is about. Does nothing when the script has them already.
+    func use(_ receipts: [SavedReceipt], version: Int) throws {
+        guard version != self.version else { return }
+        let json = String(decoding: try JSONEncoder().encode(receipts), as: UTF8.self)
+        let _: Int = try run("(json) => String((globalThis.saved = withDate(JSON.parse(json))).length)", with: [json])
+        self.version = version
     }
 
-    func years(in receipts: [SavedReceipt]) throws -> [YearSummary] {
-        try run("(json) => JSON.stringify(summarizeYears(JSON.parse(json)))", with: [json(receipts)])
+    /// Returns nil when there are no receipts for the year.
+    func stats(for year: Int) throws -> WrappedStats? {
+        try run("(year) => JSON.stringify(computeStats(payloadForYear(saved, year)))", with: [year])
+    }
+
+    func years() throws -> [YearSummary] {
+        try run("() => JSON.stringify(summarizeYears(saved))", with: [])
     }
 
     func example() -> WrappedStats? {
@@ -192,26 +200,21 @@ final class StatsEngine {
     }
 
     /// Of one year, or of all years together. Returns nil with too little to compare.
-    func prices(for year: Int?, in receipts: [SavedReceipt]) throws -> PriceReport? {
-        try run(inPeriod("comparePrices"), with: [json(receipts), year ?? 0])
+    func prices(for year: Int?) throws -> PriceReport? {
+        try run(inPeriod("comparePrices"), with: [year ?? 0])
     }
 
-    func productHistories(for year: Int?, in receipts: [SavedReceipt]) throws -> [ProductHistory] {
-        try run(inPeriod("productHistories"), with: [json(receipts), year ?? 0])
+    func productHistories(for year: Int?) throws -> [ProductHistory] {
+        try run(inPeriod("productHistories"), with: [year ?? 0])
     }
 
     /// Of one year, or of all years together.
-    func insights(for year: Int?, in receipts: [SavedReceipt]) throws -> Insights {
-        try run(inPeriod("summarizePurchases"), with: [json(receipts), year ?? 0])
+    func insights(for year: Int?) throws -> Insights {
+        try run(inPeriod("summarizePurchases"), with: [year ?? 0])
     }
 
     private func inPeriod(_ function: String) -> String {
-        """
-        (json, year) => {
-          const receipts = JSON.parse(json);
-          return JSON.stringify(\(function)(year ? payloadForYear(receipts, year).receipts : receipts));
-        }
-        """
+        "(year) => JSON.stringify(\(function)(year ? payloadForYear(saved, year).receipts : saved))"
     }
 
     /// Returns nil when the official figures don't cover the same months.
@@ -223,9 +226,8 @@ final class StatsEngine {
         ) as OfficialPrices?
     }
 
-    func pricesToShare(from receipts: [SavedReceipt]) throws -> [PricePoint] {
-        try run("(json, now) => JSON.stringify(pricesToShare(JSON.parse(json), now))",
-                with: [json(receipts), Date.now.ISO8601Format()])
+    func pricesToShare() throws -> [PricePoint] {
+        try run("(now) => JSON.stringify(pricesToShare(saved, now))", with: [Date.now.ISO8601Format()])
     }
 
     func examplePrices() -> PriceReport? {
@@ -234,10 +236,6 @@ final class StatsEngine {
 
     func exampleProducts() -> [ProductHistory] {
         (try? run("() => JSON.stringify(productHistories(samplePayload().receipts))", with: [])) ?? []
-    }
-
-    private func json(_ receipts: [SavedReceipt]) throws -> String {
-        String(decoding: try JSONEncoder().encode(receipts), as: UTF8.self)
     }
 
     private func run<Result: Decodable>(_ function: String, with arguments: [Any]) throws -> Result {
@@ -251,15 +249,28 @@ final class StatsEngine {
 
 enum Format {
     private static let dutch = Locale(identifier: "nl_NL")
+    /// The phone can use another calendar, where this year is 2569.
+    static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
+        return calendar
+    }()
+    private static let dateStyle = Date.FormatStyle(locale: dutch, calendar: calendar, timeZone: calendar.timeZone)
+
+    /// Without decimals. Int() crashes on numbers that don't fit, and those can come from the server.
+    static func whole(_ value: Double) -> Int { Int(exactly: value.rounded(.towardZero)) ?? 0 }
 
     static func number(_ value: Int) -> String { value.formatted(.number.locale(dutch)) }
     static func decimal(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0...1)).locale(dutch))
+        value.formatted(.number.precision(.fractionLength(0...1)).rounded(rule: .toNearestOrAwayFromZero).locale(dutch))
     }
     static func euro(_ value: Double, cents: Bool = true) -> String {
-        value.formatted(.currency(code: "EUR").precision(.fractionLength(cents ? 2 : 0)).locale(dutch))
+        value.formatted(
+            .currency(code: "EUR").precision(.fractionLength(cents ? 2 : 0))
+                .rounded(rule: .toNearestOrAwayFromZero).locale(dutch)
+        )
     }
-    static func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
+    static func percent(_ share: Double) -> String { "\(whole((share * 100).rounded()))%" }
 
     static func signedPercent(_ change: Double) -> String {
         let size = decimal(abs(change * 100))
@@ -286,17 +297,16 @@ enum Format {
     }
 
     static func month(_ month: String, short: Bool = false) -> String {
-        date(ofMonth: month).formatted(.dateTime.month(short ? .abbreviated : .wide).year().locale(dutch))
+        date(ofMonth: month).formatted(dateStyle.month(short ? .abbreviated : .wide).year())
     }
 
     /// Such as "jul ’26".
     static func axisMonth(_ date: Date) -> String {
-        "\(date.formatted(.dateTime.month(.abbreviated).locale(dutch))) ’\(date.formatted(.dateTime.year(.twoDigits).locale(dutch)))"
+        "\(date.formatted(dateStyle.month(.abbreviated))) ’\(date.formatted(dateStyle.year(.twoDigits)))"
     }
 
     static func day(_ iso: String) -> String {
-        let strategies = [true, false].map { Date.ISO8601FormatStyle(includingFractionalSeconds: $0) }
-        guard let date = strategies.lazy.compactMap({ try? $0.parse(iso) }).first else { return "" }
+        guard let date = date(iso) else { return "" }
         return day(date)
     }
 
@@ -307,14 +317,8 @@ enum Format {
     /// Such as "12 maart 2026".
     static func fullDay(_ iso: String) -> String {
         guard let date = date(iso) else { return "" }
-        var style = Date.FormatStyle.dateTime.day().month(.wide).year().locale(dutch)
-        style.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
-        return date.formatted(style)
+        return date.formatted(dateStyle.day().month(.wide).year())
     }
 
-    static func day(_ date: Date) -> String {
-        var style = Date.FormatStyle.dateTime.day().month(.wide).locale(dutch)
-        style.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
-        return date.formatted(style)
-    }
+    static func day(_ date: Date) -> String { date.formatted(dateStyle.day().month(.wide)) }
 }

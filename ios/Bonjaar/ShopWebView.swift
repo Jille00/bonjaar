@@ -16,16 +16,19 @@ struct ShopWebView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         // Kept in memory only: the login is gone as soon as this screen closes.
         configuration.websiteDataStore = .nonPersistent()
-        configuration.userContentController.add(context.coordinator, name: Coordinator.channel)
+        configuration.userContentController.add(
+            context.coordinator, contentWorld: Coordinator.world, name: Coordinator.channel
+        )
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         #if DEBUG
         webView.isInspectable = true
         #endif
         context.coordinator.observe(webView)
-        webView.load(URLRequest(url: URL(string: "https://www.ah.nl/mijn")!))
+        webView.load(URLRequest(url: Coordinator.start))
         return webView
     }
 
@@ -33,16 +36,21 @@ struct ShopWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
         webView.stopLoading()
-        webView.configuration.userContentController.removeAllScriptMessageHandlers()
+        webView.configuration.userContentController.removeAllScriptMessageHandlers(from: Coordinator.world)
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         static let channel = "bonjaar"
+        static let start = URL(string: "https://www.ah.nl/mijn")!
+        /// Our scripts run apart from those of the page, which can't send us messages this way.
+        static let world = WKContentWorld.world(name: "bonjaar")
         private static let shop = "www.ah.nl"
 
         private let parent: ShopWebView
         private var collecting = false
+        /// Receipts that arrived in a shape that we don't know.
+        private var unreadable = 0
         private var urlObservation: NSKeyValueObservation?
 
         init(_ parent: ShopWebView) { self.parent = parent }
@@ -58,6 +66,16 @@ struct ShopWebView: UIViewRepresentable {
             guard action.targetFrame?.isMainFrame ?? true else { return .allow }
             guard let url = action.request.url, url.scheme == "https", let host = url.host() else { return .cancel }
             return host == "ah.nl" || host.hasSuffix(".ah.nl") ? .allow : .cancel
+        }
+
+        // Links that want a new window open in this one, where the same rule applies.
+        func webView(
+            _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+            for action: WKNavigationAction, windowFeatures: WKWindowFeatures
+        ) -> WKWebView? {
+            // Leaving the page would stop the import.
+            if !collecting { webView.load(action.request) }
+            return nil
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -76,12 +94,12 @@ struct ShopWebView: UIViewRepresentable {
             if (!response.ok) return false;
             return Boolean((await response.json()).data?.posReceiptsPage);
             """
-            let loggedIn = try? await webView.callAsyncJavaScript(check, contentWorld: .page) as? Bool
+            let loggedIn = try? await webView.callAsyncJavaScript(check, contentWorld: Self.world) as? Bool
             guard loggedIn == true, !collecting else { return }
             collecting = true
             parent.onEvent(.progress(0))
             do {
-                try await webView.evaluateJavaScript(collectScript())
+                _ = try await webView.evaluateJavaScript(collectScript(), contentWorld: Self.world)
             } catch {
                 parent.onEvent(.failed(.unavailable))
             }
@@ -120,9 +138,11 @@ struct ShopWebView: UIViewRepresentable {
                 let problem = (body["code"] as? String).flatMap(CollectProblem.init) ?? .unavailable
                 parent.onEvent(.failed(problem))
             case "batch":
-                guard let receipts: [SavedReceipt] = decode(body["receipts"]) else {
+                guard let raw = body["receipts"] as? [Any] else {
                     return parent.onEvent(.failed(.unavailable))
                 }
+                let receipts: [SavedReceipt] = decodeEach(raw)
+                unreadable += raw.count - receipts.count
                 parent.onEvent(.batch(receipts))
             case "stores":
                 // Only the map needs these, so the import goes on without them.
@@ -131,16 +151,17 @@ struct ShopWebView: UIViewRepresentable {
                 }
             case "products":
                 // Only Mijn data needs these, so the import goes on without them.
-                if let details: [ProductDetail] = decode(body["products"]) {
-                    parent.onEvent(.products(details))
-                }
+                if let raw = body["products"] as? [Any] { parent.onEvent(.products(decodeEach(raw))) }
             case "done":
                 let result = body["payload"] as? [String: Any]
-                parent.onEvent(.done(missing: result?["missing"] as? Int ?? 0))
+                parent.onEvent(.done(missing: (result?["missing"] as? Int ?? 0) + unreadable))
             default:
                 break
             }
         }
+
+        /// One by one, so that a strange one doesn't hold back the others.
+        private func decodeEach<Value: Decodable>(_ list: [Any]) -> [Value] { list.compactMap { decode($0) } }
 
         private func decode<Value: Decodable>(_ raw: Any?) -> Value? {
             guard let raw, JSONSerialization.isValidJSONObject(raw),
@@ -155,10 +176,19 @@ struct ShopWebView: UIViewRepresentable {
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            parent.onEvent(.failed(.unavailable))
+            if collecting { return parent.onEvent(.failed(.unavailable)) }
+            webView.load(URLRequest(url: webView.url ?? Self.start))
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            stopped(by: error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            stopped(by: error)
+        }
+
+        private func stopped(by error: Error) {
             let code = (error as NSError).code
             // Cancelled by us or replaced by a newer load.
             if code == NSURLErrorCancelled || code == 102 { return }

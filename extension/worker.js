@@ -23,7 +23,14 @@ async function handle(message, sender) {
     await setBadge("!");
   }
   if (message.type === "done" && fromShop) {
-    await chrome.storage.session.set({ payload: message.payload, run: { status: "done" } });
+    try {
+      await chrome.storage.session.set({ payload: message.payload, run: { status: "done" } });
+    } catch {
+      // Chrome keeps at most 10 MB here. Without this the run would stay busy forever.
+      await chrome.storage.session.set({ run: { status: "failed", code: "too-big" } });
+      await setBadge("!");
+      return null;
+    }
     await setBadge("");
     await chrome.tabs.create({ url: `${SITE}/jaar` });
   }

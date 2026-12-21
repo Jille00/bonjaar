@@ -22,13 +22,16 @@ extension Color {
 }
 
 /// Headlines set like a market price sign: heavy and tight. Words are never broken. The text
-/// shrinks until the longest word fits, because Dutch has long ones.
+/// shrinks until the longest word fits, because Dutch has long ones. It grows a little with the
+/// text size that people chose.
 struct Sign: View {
     let text: String
     var size: CGFloat
     var width: UIFont.Width = .compressed
     var maxLines = 4
     var available: CGFloat = UIScreen.main.bounds.width - 48
+
+    @ScaledMetric(relativeTo: .largeTitle) private var percentage: CGFloat = 100
 
     private struct Setting { var lines: [String]; var size: CGFloat }
 
@@ -37,7 +40,7 @@ struct Sign: View {
     }
 
     private var setting: Setting {
-        var size = size
+        var size = size * min(max(percentage / 100, 1), 1.3)
         while true {
             let attributes = [NSAttributedString.Key.font: font(size)]
             let fits = { (line: String) in (line as NSString).size(withAttributes: attributes).width <= available }

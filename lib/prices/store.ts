@@ -2,8 +2,10 @@ import { redis } from "../database.ts";
 import type { PricePoint } from "../wrapped/types.ts";
 import { fieldOf, yearsOf, type Counts } from "./rules.ts";
 
-// One Redis hash per year with a count per price. Reading a year returns all of it, which fits in
-// Upstash's 10 MB up to some hundred thousand different prices.
+// One Redis hash per year with a count per price. Reading a year returns all of it, and Upstash
+// answers with 10 MB at most. A full year only counts the prices that it already has, so that nobody
+// can make it unreadable by sending made-up products.
+const MAX_FIELDS = 50_000;
 const yearKey = (year: number) => `prijzen:${year}`;
 /** Which months someone already shared, by the hash of a random key. Not connected to any price. */
 const SHARED = "prijzen:gedeeld";
@@ -12,16 +14,20 @@ const SHARED = "prijzen:gedeeld";
 // writes many fields per command, because Upstash limits the number of commands.
 const ADD_PRICES = `
 if (redis.call("HGET", KEYS[2], ARGV[1]) or "") ~= ARGV[2] then return 0 end
-for start = 4, #ARGV, 1000 do
+local room = tonumber(ARGV[4]) - redis.call("HLEN", KEYS[1])
+for start = 5, #ARGV, 1000 do
   local fields = {}
   for i = start, math.min(start + 999, #ARGV) do fields[#fields + 1] = ARGV[i] end
   local counts = redis.call("HMGET", KEYS[1], unpack(fields))
   local changes = {}
   for i, field in ipairs(fields) do
-    changes[#changes + 1] = field
-    changes[#changes + 1] = (tonumber(counts[i]) or 0) + 1
+    if counts[i] or room > 0 then
+      if not counts[i] then room = room - 1 end
+      changes[#changes + 1] = field
+      changes[#changes + 1] = (tonumber(counts[i]) or 0) + 1
+    end
   end
-  redis.call("HSET", KEYS[1], unpack(changes))
+  if #changes > 0 then redis.call("HSET", KEYS[1], unpack(changes)) end
 end
 redis.call("HSET", KEYS[2], ARGV[1], ARGV[3])
 return 1`;
@@ -35,7 +41,7 @@ export async function sharedMonths(id: string): Promise<string[]> {
 export async function addPrices(year: number, id: string, before: string[], points: PricePoint[]) {
   const after = [...new Set([...before, ...points.map(({ month }) => month)])].sort();
   const added = await redis<number>(
-    "EVAL", ADD_PRICES, 2, yearKey(year), SHARED, id, before.join(","), after.join(","), ...points.map(fieldOf),
+    "EVAL", ADD_PRICES, 2, yearKey(year), SHARED, id, before.join(","), after.join(","), MAX_FIELDS, ...points.map(fieldOf),
   );
   return added === 1 ? after : null;
 }

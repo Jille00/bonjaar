@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { payloadForYear, summarizeYears, type SavedReceipt } from "./archive.ts";
+import { payloadForYear, summarizeYears, withDate, type SavedReceipt } from "./archive.ts";
 import { computeStats } from "./stats.ts";
 
 const saved = (id: string, date: string, total = 10): SavedReceipt => ({
@@ -33,4 +33,11 @@ test("compares a year with the year before, if that one is complete", () => {
   assert.equal(computeStats(payloadForYear(history, 2025))?.visitsChange, null);
   assert.equal(computeStats(payloadForYear(history, 2024))?.visits, 1);
   assert.equal(computeStats(payloadForYear(history, 2023)), null);
+});
+
+test("counts partial receipts as missing and leaves out broken dates", () => {
+  const receipts = [...history, { ...saved("f", "2026-04-01T12:00:00.000Z"), isPartial: true }, saved("g", "ooit")];
+  const stats = computeStats(payloadForYear(withDate(receipts), 2026));
+  assert.equal(stats?.missing, 1);
+  assert.equal(stats?.visits, 3);
 });

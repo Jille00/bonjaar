@@ -59,7 +59,13 @@ export const read = <Value>(key: string): Value | null => {
   }
 };
 
-export const membership = () => read<Membership>(MEMBERSHIP);
+/** The id and the name are missing until the answer to the first request arrived. */
+const savedKey = () => read<Partial<Membership>>(MEMBERSHIP)?.key;
+
+export function membership(): Membership | null {
+  const saved = read<Partial<Membership>>(MEMBERSHIP);
+  return saved?.key && saved.id ? (saved as Membership) : null;
+}
 export const reportedIds = () => read<string[]>(REPORTED) ?? [];
 
 export function loadLeaderboard(year?: number) {
@@ -71,14 +77,16 @@ export function loadLeaderboard(year?: number) {
 }
 
 export async function join(year: number, name: string, scores: Scores) {
-  const key = membership()?.key ?? crypto.randomUUID();
+  const key = savedKey() ?? crypto.randomUUID();
+  // Saved first, so that people can still change or remove their name after a lost answer.
+  if (!savedKey()) localStorage.setItem(MEMBERSHIP, JSON.stringify({ key }));
   const { id, ...leaderboard } = await call<Leaderboard & { id: string }>("POST", "ranglijst", { key, year, name, scores });
   localStorage.setItem(MEMBERSHIP, JSON.stringify({ key, id, name } satisfies Membership));
   return leaderboard;
 }
 
 export async function leave() {
-  const key = membership()?.key;
+  const key = savedKey();
   if (key) await call("DELETE", "ranglijst", { key });
   localStorage.removeItem(MEMBERSHIP);
 }

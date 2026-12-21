@@ -30,6 +30,8 @@ export async function joinGroup(
   years: Record<string, Scores>,
 ) {
   const { key, groups } = saved();
+  // Saved first, so that a lost answer doesn't leave someone behind in the group without a key.
+  save({ key, groups });
   const { id, ...board } = await call<GroupBoard & { id: string }>("POST", "groepen", { key, name, year, years, ...target });
   const { code, name: group } = board.group;
   save({ key, groups: [...groups.filter((other) => other.code !== code), { code, group, id, name, sent: JSON.stringify(years) }] });

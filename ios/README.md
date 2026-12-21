@@ -7,7 +7,7 @@ People log in on ah.nl inside the app. The app then reads all their receipts in 
 1. Install XcodeGen: `brew install xcodegen`
 2. In this folder, run `xcodegen generate` and open `Bonjaar.xcodeproj`.
 
-Run `xcodegen generate` again after changing `project.yml`, `lib/wrapped/` or `components/groceries.tsx`.
+Run `xcodegen generate` again after changing `project.yml` or adding a file. Every build runs `scripts/build-ios.mjs`, so changes in `lib/wrapped/` and `components/groceries.tsx` come along by themselves. That needs Node 24.
 
 ## Shared with the website
 

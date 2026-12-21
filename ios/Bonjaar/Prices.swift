@@ -32,10 +32,7 @@ final class PricePool {
 
     static let shared = PricePool()
 
-    private let storage = UserDefaults.standard
-    private var sharing: Sharing? {
-        didSet { storage.set(sharing.flatMap { try? JSONEncoder().encode($0) }, forKey: "prijzen") }
-    }
+    private var sharing = Secret<Sharing>("prijzen")
 
     private var official: [PriceReport.Month]?
 
@@ -49,12 +46,10 @@ final class PricePool {
         return loaded
     }
 
-    private init() {
-        sharing = storage.data(forKey: "prijzen").flatMap { try? JSONDecoder().decode(Sharing.self, from: $0) }
-    }
+    private init() {}
 
     func notYetShared(_ points: [PricePoint]) -> [PricePoint] {
-        let months = Set(sharing?.months ?? [])
+        let months = Set(sharing.value?.months ?? [])
         return points.filter { !months.contains($0.month) }
     }
 
@@ -65,13 +60,22 @@ final class PricePool {
 
     func share(_ points: [PricePoint]) async throws {
         // Saved first, so that a lost answer doesn't make someone count twice.
-        let current = sharing ?? Sharing(key: UUID().uuidString.lowercased(), months: [])
-        sharing = current
+        try sharing.read()
+        var current = sharing.value ?? Sharing(key: UUID().uuidString.lowercased(), months: [])
+        try sharing.save(current)
+        var problem: Error?
         for (year, points) in Dictionary(grouping: points, by: { $0.month.prefix(4) }).sorted(by: { $0.key < $1.key }) {
             let body: [String: Any] = ["key": current.key, "year": Int(year) ?? 0, "points": points.map(\.json)]
-            let reply = try JSONDecoder().decode(Reply.self, from: await call("POST", body: body))
-            sharing?.months = reply.months
+            do {
+                let reply = try JSONDecoder().decode(Reply.self, from: await call("POST", body: body))
+                current.months = reply.months
+                try sharing.save(current)
+            } catch {
+                // The other years can still arrive.
+                problem = problem ?? error
+            }
         }
+        if let problem { throw problem }
     }
 
     private func call(_ method: String, query: [URLQueryItem] = [], body: [String: Any]? = nil) async throws -> Data {
@@ -107,7 +111,7 @@ struct PricesView: View {
 
     private var years: [Int] {
         guard source == .everyone else { return model.years.map(\.year) }
-        let latest = Calendar.current.component(.year, from: .now)
+        let latest = Format.calendar.component(.year, from: .now)
         return [latest, latest - 1, latest - 2]
     }
 
@@ -197,10 +201,15 @@ struct PricesView: View {
 
     private func load() async {
         if source == .mine {
-            // Takes a moment with many receipts, so that the screen can show up first.
-            await Task.yield()
-            mine = isExample ? model.examplePrices() : model.prices(for: year)
-            products = isExample ? model.exampleProducts() : model.products(for: year)
+            // Takes a moment with many receipts, and the old prices belong to another period.
+            mine = nil
+            isCalculated = false
+            let report = await isExample ? model.examplePrices() : model.prices(for: year)
+            guard !Task.isCancelled else { return }
+            let histories = await isExample ? model.exampleProducts() : model.products(for: year)
+            guard !Task.isCancelled else { return }
+            mine = report
+            products = histories
             isCalculated = true
             return
         }
@@ -247,7 +256,10 @@ private struct ShareBlock: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .foregroundStyle(Color.aubergine)
         .background(Color.vla)
-        .task { points = PricePool.shared.notYetShared(model.pricesToShare()) }
+        .task {
+            let all = await model.pricesToShare()
+            if !Task.isCancelled { points = PricePool.shared.notYetShared(all) }
+        }
     }
 
     private var available: CGFloat { UIScreen.main.bounds.width - 88 }
@@ -302,7 +314,10 @@ private struct PriceReportView: View {
             if !products.isEmpty { ProductSearch(products: products) }
             PriceItems(items: report.items)
         }
-        .task { official = model.align(report.months, with: await PricePool.shared.loadOfficial()) }
+        .task {
+            let aligned = await model.align(report.months, with: await PricePool.shared.loadOfficial())
+            if !Task.isCancelled { official = aligned }
+        }
     }
 
     private func officialNote(_ official: OfficialPrices) -> some View {

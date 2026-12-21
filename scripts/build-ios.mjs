@@ -3,6 +3,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 
 const root = join(import.meta.dirname, "..");
 const output = join(root, "ios/Bonjaar/Generated");
@@ -21,6 +22,9 @@ const script = ["time", "prices", "comparison", "netherlands", "insights", "stat
   .replace(/^import \{[^}]*\} from "\.\/(time|prices|comparison|netherlands|insights|stats|sample)\.ts";$/gm, "")
   .replace(/^export /gm, "");
 if (/^\s*import\b/m.test(script)) throw new Error("These files may only import types and each other");
+// A mistake here would otherwise only show up on a phone.
+const { visits } = JSON.parse(runInNewContext(`${script}\nJSON.stringify(computeStats(samplePayload()))`));
+if (!(visits > 0)) throw new Error("The statistics script doesn't work");
 writeFileSync(join(output, "wrapped.js"), script);
 
 const { MAP_OUTLINE, MAP_WIDTH, MAP_HEIGHT } = await import("../lib/wrapped/netherlands.ts");

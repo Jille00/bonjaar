@@ -70,7 +70,7 @@ export default function PrivacyPage() {
 
         <Part title="De ranglijst">
           <p>
-            Meedoen is een keuze. Doe je mee, dan bewaren we de naam die je kiest en per jaar vier
+            Meedoen is een keuze. Doe je mee, dan bewaren we de naam die je kiest en per jaar zeven
             scores: hoe vaak je aan de kassa stond, in hoeveel winkels, je kortingspercentage, het
             aantal verschillende producten, welk deel van je boodschappen Nutri-Score A of B heeft, welk deel
             biologisch is en hoeveel tasjes je kocht. Iedereen kan die zien. Je bedragen, je winkels en je
@@ -78,7 +78,8 @@ export default function PrivacyPage() {
           </p>
           <p>
             Je staat erop tot je op ‘Haal mij eraf’ klikt. Dan wissen we je naam en scores van alle
-            jaren. De sleutel daarvoor staat alleen in je browser of app. Ben je die kwijt, mail ons dan.
+            jaren. De sleutel daarvoor staat alleen in je browser of op je telefoon. Op je telefoon
+            blijft hij bewaard als je de app verwijdert, zodat je jezelf later nog van de lijst kunt halen. Ben je hem kwijt, mail ons dan.
           </p>
         </Part>
 

@@ -6,6 +6,7 @@ const FAILURES = {
   blocked: "ah.nl laat ons even niet door. Probeer het over een uur opnieuw.",
   unavailable: "Je bonnen konden niet worden geladen. Controleer of je bent ingelogd op ah.nl, ververs de pagina en probeer het opnieuw.",
   closed: "Het ah.nl-tabblad is gesloten of ververst. Begin opnieuw en laat het open staan.",
+  "too-big": "Je hebt te veel bonnen om in één keer te bewaren. Zet ‘Vergelijk met het jaar ervoor’ uit en probeer het opnieuw.",
 };
 
 async function findShopTab() {

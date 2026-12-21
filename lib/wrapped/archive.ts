@@ -2,7 +2,14 @@ import { dutchTime } from "./time.ts";
 import type { Receipt, WrappedPayload } from "./types.ts";
 
 /** The iPhone app saves the receipts of all years together. */
-export type SavedReceipt = Receipt & { id: string };
+export type SavedReceipt = Receipt & {
+  id: string;
+  /** Set when the products and the discount could not be loaded. The next import tries again. */
+  isPartial?: boolean | null;
+};
+
+/** One receipt with a broken date shouldn't take the others along. */
+export const withDate = (receipts: SavedReceipt[]) => receipts.filter((r) => !Number.isNaN(Date.parse(r.date)));
 
 export type YearSummary = {
   year: number;
@@ -42,13 +49,14 @@ export function summarizeYears(receipts: SavedReceipt[]): YearSummary[] {
 export function payloadForYear(receipts: SavedReceipt[], year: number): WrappedPayload {
   const inYear = (wanted: number) => receipts.filter((r) => dutchTime(r.date).year === wanted);
   const previousReceipts = inYear(year - 1);
+  const current = inYear(year);
   return {
     version: 1,
     year,
-    missing: 0,
+    missing: current.filter((r) => r.isPartial).length,
     historyStart: oldestDate(receipts),
     previous: previousReceipts.map(({ date, total }) => ({ date, total })),
-    receipts: inYear(year),
+    receipts: current,
     previousReceipts,
   };
 }
