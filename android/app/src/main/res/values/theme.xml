@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="vla">#FFD23F</color>
+    <color name="icon_background">#FFD23F</color>
+    <style name="Theme.Bonjaar" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/vla</item>
+        <item name="android:colorBackground">@color/vla</item>
+    </style>
+</resources>

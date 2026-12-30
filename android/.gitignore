@@ -1,0 +1,10 @@
+/.gradle
+/.idea
+/.kotlin
+/build
+/local.properties
+/app/build
+/app/generated
+*.keystore
+*.jks
+/keystore.properties

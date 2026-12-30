@@ -12,9 +12,9 @@ Run `xcodegen generate` again after changing `project.yml` or adding a file. Eve
 ## Shared with the website
 
 - `extension/collect.js` reads the receipts. The app bundles it unchanged.
-- `scripts/build-ios.mjs` turns `stats.ts`, `prices.ts`, `comparison.ts`, `archive.ts`, `sample.ts` and the grocery drawings into files for the app.
+- `scripts/build-ios.mjs`, with the help of `scripts/app-files.mjs`, turns `stats.ts`, `prices.ts`, `comparison.ts`, `archive.ts`, `sample.ts` and the grocery drawings into files for the app.
 
-The slides exist twice: in `components/slides.tsx` and in `Bonjaar/Slides.swift`. Change both.
+The slides exist three times: in `components/slides.tsx`, in `Bonjaar/Slides.swift` and in the Android app's `Slides.kt`. Change all of them. The same goes for the other screens of both apps.
 
 ## Privacy
 
