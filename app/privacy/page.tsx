@@ -5,7 +5,7 @@ import { CONTACT_EMAIL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy | Bonjaar",
-  description: "Wat Bonjaar met je kassabonnen doet, op deze site, in de extensie en in de iPhone-app.",
+  description: "Wat Bonjaar met je kassabonnen doet, op deze site, in de extensie en in de app voor iPhone en Android.",
 };
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -55,11 +55,11 @@ export default function PrivacyPage() {
           </p>
         </Part>
 
-        <Part title="De iPhone-app">
+        <Part title="De app voor iPhone en Android">
           <p>
             In de app log je in op de echte pagina van Albert Heijn. De app leest daarna dezelfde
             gegevens als de extensie, maar dan van al je kassabonnen. Je wachtwoord bewaren we niet en je
-            login verdwijnt zodra dat scherm sluit.
+            login wissen we zodra dat scherm sluit.
           </p>
           <p>
             Je bonnen staan versleuteld op je telefoon en komen niet in je reservekopie. De bonnen zelf
@@ -78,8 +78,10 @@ export default function PrivacyPage() {
           </p>
           <p>
             Je staat erop tot je op ‘Haal mij eraf’ klikt. Dan wissen we je naam en scores van alle
-            jaren. De sleutel daarvoor staat alleen in je browser of op je telefoon. Op je telefoon
-            blijft hij bewaard als je de app verwijdert, zodat je jezelf later nog van de lijst kunt halen. Ben je hem kwijt, mail ons dan.
+            jaren. De sleutel daarvoor staat alleen in je browser of op je telefoon. Op een iPhone
+            blijft hij bewaard als je de app verwijdert, zodat je jezelf later nog van de lijst kunt halen. Op
+            Android verdwijnt hij samen met de app, dus haal jezelf er dan eerst af. Dat geldt ook voor
+            groepen. Ben je de sleutel kwijt, mail ons dan.
           </p>
         </Part>
 
@@ -118,7 +120,8 @@ export default function PrivacyPage() {
             naam meldt. Dan bewaren we hem bij die melding, zodat iedereen één keer telt. Kies je een
             andere naam nadat je naam is gemeld, dan bewaren we de oude naam met de meldingen, zodat die niet
             zomaar terugkomt. Haal je jezelf eraf, dan verdwijnt ook die. De gegevens van de
-            ranglijst, de groepen en de gedeelde prijzen staan bij Upstash, onze databaseleverancier.
+            ranglijst, de groepen en de gedeelde prijzen staan bij Upstash, onze databaseleverancier. Ze gaan
+            altijd over een beveiligde verbinding.
           </p>
         </Part>
 
